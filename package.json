@@ -1,0 +1,14 @@
+{
+  "name": "phap-store",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ร้านแฟชั่นออนไลน์ (เดโม) เขียนด้วย Node.js ล้วนและ SQLite ในตัว ไม่มี dependency",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server.js",
+    "reset": "node --disable-warning=ExperimentalWarning seed.js --reset",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "_note": "บัญชีทดลองสำหรับเครื่องของคุณเท่านั้น เปลี่ยนรหัสผ่านก่อนนำขึ้นเว็บจริง",
+  "admin": { "email": "admin@example.com", "name": "ผู้ดูแลร้าน", "password": "phap-admin-demo" },
+  "manager": { "email": "manager@example.com", "name": "ผู้จัดการทดลอง", "password": "TFNgHXDM2ta7" },
+  "packer": { "email": "packer@example.com", "name": "คนแพ็กทดลอง", "password": "q2Z16_ZEOJNr" },
+  "customer": { "email": "customer@example.com", "name": "ลูกค้าทดลอง", "password": "phap-customer-demo" }
+}

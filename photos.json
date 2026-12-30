@@ -1,0 +1,177 @@
+{
+ "flowertee": {
+  "src": "https://images.unsplash.com/photo-1567480503709-66518a660785?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.46&fp-z=1.12&q=75&auto=format",
+  "by": "@aesullivan2010",
+  "page": "https://unsplash.com/photos/white-and-red-floral-textile-pFhkBHJCuIw"
+ },
+ "sagetee2": {
+  "src": "https://images.unsplash.com/photo-1523381294911-8d3cead13475?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.8&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@henmankk",
+  "page": "https://unsplash.com/photos/green-t-shirts-on-wooden-hangers-xPJYL0l5Ii8"
+ },
+ "whitetee": {
+  "src": "https://images.unsplash.com/photo-1618677603286-0ec56cb6e1b5?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.42&fp-z=1.1&q=75&auto=format",
+  "by": "@mediamodifier",
+  "page": "https://unsplash.com/photos/white-crew-neck-t-shirt-gEupiRvyxh0"
+ },
+ "stripetee": {
+  "src": "https://images.unsplash.com/photo-1596609548086-85bbf8ddb6b9?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.6&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@belart84",
+  "page": "https://unsplash.com/photos/person-holding-white-and-black-striped-shirt-GLg0z5z8EQU"
+ },
+ "lilactee": {
+  "src": "https://images.unsplash.com/photo-1636359984369-8607d8c4bb9a?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.45&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@thilak_cm212",
+  "page": "https://unsplash.com/photos/a-white-shirt-laying-on-top-of-a-bed-kYOQsDMF8XA"
+ },
+ "greencardi": {
+  "src": "https://images.unsplash.com/photo-1605131546231-a5f385db4a6b?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.62&fp-y=0.42&fp-z=1.1&q=75&auto=format",
+  "by": "@rapitaihor",
+  "page": "https://unsplash.com/photos/woman-in-green-robe-holding-white-flower-Dy_WYJHrhO8"
+ },
+ "granny": {
+  "src": "https://images.unsplash.com/photo-1679847628912-4c3e7402abc7?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.46&fp-z=1.02&q=75&auto=format",
+  "by": "@shelter",
+  "page": "https://unsplash.com/photos/a-crocheted-jacket-hanging-on-a-wall-next-to-a-potted-plant-dg0uHhW0Fd4"
+ },
+ "puffknit": {
+  "src": "https://images.unsplash.com/photo-1773747310674-b42a55d72003?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.47&fp-y=0.52&fp-z=1.35&q=75&auto=format",
+  "by": "@yuliia_pak",
+  "page": "https://unsplash.com/photos/a-cream-colored-fuzzy-sweater-hanging-on-a-hanger-nU5cyclcWuA"
+ },
+ "milkhoodie": {
+  "src": "https://images.unsplash.com/photo-1620799140188-3b2a02fd9a77?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.45&fp-z=1.12&q=75&auto=format",
+  "by": "@mediamodifier",
+  "page": "https://unsplash.com/photos/white-hoodie-and-distressed-jeans-kJXGTOY1wLQ"
+ },
+ "pastelhoodie": {
+  "src": "https://images.unsplash.com/photo-1699275303942-47957eea44b1?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.55&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@kajtek",
+  "page": "https://unsplash.com/photos/a-row-of-colored-sweatshirts-hanging-on-a-rack-RYHvzYdeoCI"
+ },
+ "nordic": {
+  "src": "https://images.unsplash.com/photo-1758981400268-1181291b9503?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.44&fp-z=1.02&q=75&auto=format",
+  "by": "@aeriksson",
+  "page": "https://unsplash.com/photos/brown-knitted-cardigan-with-white-nordic-pattern-dBuGU_1PXj4"
+ },
+ "whiteskirt": {
+  "src": "https://images.unsplash.com/photo-1789110519765-58b53b0b05d7?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.16&fp-z=2&q=75&auto=format",
+  "by": "@enginakyurt",
+  "page": "https://unsplash.com/photos/white-denim-skirt-and-sneakers-qVQz1SWYOMo"
+ },
+ "orangeskirt": {
+  "src": "https://images.unsplash.com/photo-1582800093065-3bca10dd2c98?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.54&fp-y=0.2&fp-z=2&q=75&auto=format",
+  "by": "@kama1kant",
+  "page": "https://unsplash.com/photos/woman-in-red-dress-and-white-shoes-standing-on-gray-concrete-stairs-x-BHBlnbJoY"
+ },
+ "plaidskirt": {
+  "src": "https://images.unsplash.com/photo-1764776060763-d8c1c50f3e72?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.42&fp-y=0.6&fp-z=1.15&q=75&auto=format",
+  "by": "@7seth",
+  "page": "https://unsplash.com/photos/woman-in-plaid-skirt-and-loafers-on-subway-IUck-OUvH5k"
+ },
+ "shorts": {
+  "src": "https://images.unsplash.com/photo-1591195853828-11db59a44f6b?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@enginakyurt",
+  "page": "https://unsplash.com/photos/blue-denim-shorts-on-white-surface-Hd4nlxLgIbA"
+ },
+ "jeans": {
+  "src": "https://images.unsplash.com/photo-1714143136367-7bb68f3f0669?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@blueeyeaa",
+  "page": "https://unsplash.com/photos/the-back-of-a-pair-of-blue-jeans-UinXCaBz44A"
+ },
+ "sagedress": {
+  "src": "https://images.unsplash.com/photo-1777312378694-cc3c67fa1adf?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.55&fp-y=0.62&fp-z=1.35&q=75&auto=format",
+  "by": "@alexandermassph",
+  "page": "https://unsplash.com/photos/a-white-wedding-dress-hangs-on-a-tree-branch-dpYbL6BzyVk"
+ },
+ "pinkdress": {
+  "src": "https://images.unsplash.com/photo-1782908199925-15d46fd1d9d4?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.47&fp-y=0.38&fp-z=1.7&q=75&auto=format",
+  "by": "@liosha_shyp",
+  "page": "https://unsplash.com/photos/clothes-hanging-on-a-clothesline-against-a-bright-blue-sky-BNIdkggOFvQ"
+ },
+ "overalls": {
+  "src": "https://images.unsplash.com/photo-1626585957148-28118401ee77?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.55&fp-z=1.12&q=75&auto=format",
+  "by": "@anatolyramonov",
+  "page": "https://unsplash.com/photos/woman-in-blue-denim-sleeveless-dress-xhW3be_9joI"
+ },
+ "crochetpack": {
+  "src": "https://images.unsplash.com/photo-1641934703655-89003de4fe42?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.56&fp-y=0.66&fp-z=1.3&q=75&auto=format",
+  "by": "@egycan",
+  "page": "https://unsplash.com/photos/a-backpack-sitting-on-top-of-a-bed-next-to-a-picture-frame-Z0BOeq1hJoc"
+ },
+ "minipack": {
+  "src": "https://images.unsplash.com/photo-1738653926558-875b7f86a5a6?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.55&fp-y=0.5&fp-z=1.05&q=75&auto=format",
+  "by": "@pendarshopping",
+  "page": "https://unsplash.com/photos/two-backpacks-sitting-on-top-of-a-bed-next-to-a-rope-N50hDWHE9Sg"
+ },
+ "chainbag": {
+  "src": "https://images.unsplash.com/photo-1524672353063-4f66ee1f385e?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.3&fp-y=0.5&fp-z=1.1&q=75&auto=format",
+  "by": "@icons8",
+  "page": "https://unsplash.com/photos/photography-of-crossbody-bags-k5fUTay0ghw"
+ },
+ "libtote": {
+  "src": "https://images.unsplash.com/photo-1610282081854-9c311350beb9?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.55&fp-z=1.05&q=75&auto=format",
+  "by": "@kukaka",
+  "page": "https://unsplash.com/photos/text-rVdLmULqVTQ"
+ },
+ "plaintote": {
+  "src": "https://images.unsplash.com/photo-1574365569389-a10d488ca3fb?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=1.05&q=75&auto=format",
+  "by": "@brandomakesbranding",
+  "page": "https://unsplash.com/photos/white-reusable-bag-on-gray-surface-smTDI-z1rlY"
+ },
+ "mintshoes": {
+  "src": "https://images.unsplash.com/photo-1564518125914-014ebd5f0346?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.48&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@callmefred",
+  "page": "https://unsplash.com/photos/pair-of-teal-sneakers-NUCfQmd6eR0"
+ },
+ "bowflats": {
+  "src": "https://images.unsplash.com/photo-1774802536876-88b0e1ca7453?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.6&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@soujest",
+  "page": "https://unsplash.com/photos/red-ballet-flats-with-bows-sit-near-books-Rlw0qCwY4eI"
+ },
+ "ginghamshoes": {
+  "src": "https://images.unsplash.com/photo-1788105849354-c642e8a05145?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.8&fp-z=1.5&q=75&auto=format",
+  "by": "@liliantruong2603",
+  "page": "https://unsplash.com/photos/red-and-white-gingham-flats-ULAW39ny0ts"
+ },
+ "lacesocks": {
+  "src": "https://images.unsplash.com/photo-1552061670-596cfc038f78?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.68&fp-y=0.5&fp-z=1.1&q=75&auto=format",
+  "by": "@xuke123",
+  "page": "https://unsplash.com/photos/woman-lying-on-bed-putting-off-socks-9fZP6UGy6yw"
+ },
+ "knitsocks": {
+  "src": "https://images.unsplash.com/photo-1615486364462-ef6363adbc18?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@mockupgraphics",
+  "page": "https://unsplash.com/photos/blue-and-black-socks-on-white-background-YHmZBuNCLvQ"
+ },
+ "creambow": {
+  "src": "https://images.unsplash.com/photo-1776267033953-25f51bc59120?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.42&fp-z=1.35&q=75&auto=format",
+  "by": "@alexandermassph",
+  "page": "https://unsplash.com/photos/woman-with-long-hair-wearing-a-cream-bow--kMg-aGeYss"
+ },
+ "scrunchies": {
+  "src": "https://images.unsplash.com/photo-1606772016409-d4a55e32be6e?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=1&q=75&auto=format",
+  "by": "@revehaus",
+  "page": "https://unsplash.com/photos/pink-and-teal-textile-on-white-surface-uREn9oy7X5o"
+ },
+ "strawhat": {
+  "src": "https://images.unsplash.com/photo-1780849360619-3083196ffed2?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=1.05&q=75&auto=format",
+  "by": "@soujest",
+  "page": "https://unsplash.com/photos/person-wearing-straw-hat-on-red-checkered-blanket-nca-HHjEQN4"
+ },
+ "bigbow": {
+  "src": "https://images.unsplash.com/photo-1551908349-8dae1c2eac85?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.34&fp-z=1.4&q=75&auto=format",
+  "by": "@jamiegoesoutside",
+  "page": "https://unsplash.com/photos/woman-wearing-white-ribbon-tie-KEN_HtVvtX0"
+ },
+ "rack": {
+  "src": "https://images.unsplash.com/photo-1767968037382-8eb9c564339f?w={w}&ar=4:5&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.45&fp-z=1.2&q=75&auto=format",
+  "by": "@p_kuzovkova",
+  "page": "https://unsplash.com/photos/clothes-hanging-on-a-rack-in-a-boutique-pt3EBzQcxP0"
+ },
+ "hero": {
+  "src": "https://images.unsplash.com/photo-1780849360619-3083196ffed2?w={w}&q=75&auto=format",
+  "by": "@soujest",
+  "page": "https://unsplash.com/photos/person-wearing-straw-hat-on-red-checkered-blanket-nca-HHjEQN4"
+ }
+}

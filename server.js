@@ -1,0 +1,106 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { openDb } from './lib/db.js';
+import { createRouter, parseCookies, readForm, HttpError } from './lib/http.js';
+import { createSession, findSession, cleanup } from './lib/auth.js';
+import { cartCount, expirePending, ShopError } from './lib/store.js';
+import { cfg } from './lib/settings.js';
+import { allowed, roleOf } from './lib/staff.js';
+import { page } from './views/layout.js';
+import { adminOpts } from './views/admin.js';
+import { html } from './lib/html.js';
+import { seed } from './seed.js';
+import shop from './routes/shop.js';
+import checkout from './routes/checkout.js';
+import account from './routes/account.js';
+import admin from './routes/admin.js';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+const HEADERS = {
+  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin',
+};
+const same = (a, b) => { const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b ?? '')); return x.length === y.length && timingSafeEqual(x, y); };
+
+export function createApp(db, { secure = false } = {}) {
+  const router = createRouter();
+  for (const register of [shop, checkout, account, admin]) register(router, db);
+
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
+    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: req.socket.remoteAddress, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
+    const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
+      if (res.headersSent) return;
+      res.writeHead(status, { 'content-type': type, ...extra });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    };
+    const setCookie = (token) => res.setHeader('set-cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure ? '; Secure' : ''}`);
+    Object.assign(c, {
+      send,
+      can: (area) => allowed(c.staff, area),
+      // บันทึกการทำงาน: ใครทำอะไรกับอะไรในหลังร้าน
+      log(action, target = '', href = '') { db.run('INSERT INTO activity (user_id,action,target,href,at) VALUES (?,?,?,?,?)', c.user.id, action, target, href, Date.now()); },
+      use({ token, session }) { c.session = session; setCookie(token); },
+      flash(message, kind = 'ok') { c.session.flash = JSON.stringify({ message, kind }); db.run('UPDATE sessions SET flash = ? WHERE id = ?', c.session.flash, c.session.id); },
+      redirect(to) { send(303, '', 'text/plain', { location: to }); },
+      render(opts, body, status = 200) {
+        const flash = c.session?.flash ? JSON.parse(c.session.flash) : null;
+        if (flash) db.run('UPDATE sessions SET flash = NULL WHERE id = ?', c.session.id);
+        send(status, String(page(c, { ...opts, flash }, body)), undefined, { 'cache-control': 'no-store' });
+      },
+    });
+    const fail = (status, title, message) => {
+      const back = c.staff && c.path.startsWith('/admin');
+      c.render({ title, ...(back ? adminOpts : {}) }, html`<div class="container notice"><h1 class="page-head">${title}</h1><p class="lead">${message}</p><p><a class="btn" href="${back ? '/admin' : '/shop'}">${back ? 'กลับไปงานวันนี้' : 'ดูสินค้าทั้งหมด'}</a></p></div>`, status);
+    };
+
+    try {
+      if (/^\/assets\/[\w.-]+$/.test(c.path)) {
+        const file = path.join(root, 'public', path.basename(c.path)), type = TYPES[path.extname(file)];
+        if (type && fs.existsSync(file)) return send(200, fs.readFileSync(file), type, { 'cache-control': 'no-cache' });
+        return send(404, 'not found', 'text/plain');
+      }
+      // รูปที่อัปโหลดจากหลังร้าน ชื่อไฟล์มาจากเนื้อรูป จึงให้เบราว์เซอร์จำไว้ได้ยาว
+      if (/^\/media\/[0-9a-f]{32}$/.test(c.path)) {
+        const m = db.get('SELECT mime, data FROM media WHERE id = ?', c.path.slice(7));
+        return m ? send(200, Buffer.from(m.data), m.mime, { 'cache-control': 'public, max-age=31536000, immutable' }) : send(404, 'not found', 'text/plain');
+      }
+      const token = parseCookies(req.headers.cookie).sid;
+      c.session = findSession(db, token);
+      if (!c.session) c.use(createSession(db));
+      c.user = c.session.user_id ? db.get('SELECT id, email, name, phone, role FROM users WHERE id = ?', c.session.user_id) : null;
+      c.staff = roleOf(db, c.user);
+      c.cartCount = cartCount(db, c.session.cart_id);
+      const m = router.match(req.method === 'HEAD' ? 'GET' : req.method, c.path);
+      if (!m) return fail(404, 'ไม่พบหน้านี้', 'ลิงก์อาจเปลี่ยนไป หรือสินค้าไม่ได้ขายแล้ว');
+      c.params = m.params;
+      if (req.method === 'POST') {
+        c.form = await readForm(req);
+        if (!same(c.form.get('_csrf'), c.session.csrf)) throw new HttpError(403, 'หน้านี้เปิดค้างไว้นานเกินไป กลับไปโหลดหน้าใหม่แล้วลองอีกครั้ง');
+        c.f = (k, max = 300) => { const v = c.form.get(k); return typeof v === 'string' ? v.trim().slice(0, max) : ''; };
+      }
+      for (const h of m.handlers) { await h(c); if (res.headersSent) return; }
+    } catch (e) {
+      if (res.headersSent) return;
+      if (e instanceof ShopError) { c.flash(e.message, 'error'); const back = req.headers.referer ? new URL(req.headers.referer) : null; return c.redirect(back && back.host === req.headers.host ? back.pathname + back.search : '/cart'); }
+      if (e instanceof HttpError) return c.session ? fail(e.status, 'ทำรายการไม่ได้', e.message) : send(e.status, e.message, 'text/plain; charset=utf-8');
+      console.error(e);
+      return c.session ? fail(500, 'ระบบขัดข้อง', 'ลองอีกครั้งในอีกสักครู่') : send(500, 'error', 'text/plain');
+    }
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const db = openDb(path.join(root, 'data', 'shop.db'));
+  if (!db.get('SELECT COUNT(*) n FROM products').n) await seed(db);
+  cleanup(db); expirePending(db);
+  setInterval(() => { try { cleanup(db); expirePending(db); } catch (e) { console.error(e); } }, 10 * 6e4).unref();
+  const port = Number(process.env.PORT) || 3000;
+  // เปิดเฉพาะในเครื่อง ตั้ง HOST=0.0.0.0 ถ้าต้องการให้เครื่องอื่นเข้าได้
+  createApp(db, { secure: process.env.SECURE_COOKIE === '1' }).listen(port, process.env.HOST || '127.0.0.1', () => console.log(`ร้านเปิดที่ http://localhost:${port}`));
+}

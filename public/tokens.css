@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.1875rem; --text-xl: 1.4375rem; --text-2xl: 1.8125rem; --text-3xl: 2.25rem;
+  --text-display: clamp(2.625rem, 4.6vw + 0.5rem, 4.75rem); --text-section: clamp(1.75rem, 1.9vw + 1rem, 2.875rem); --text-title: clamp(1.25rem, 0.6vw + 1rem, 1.5rem); --text-lead: clamp(1.0625rem, 0.3vw + 1rem, 1.25rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --dur-micro: 120ms; --dur-short: 220ms;
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 96px; --section-gap: 120px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500;
+  /* กระดาษสีข้าวโอ๊ต หมึกเขียวเข้ม และเขียวใบไม้ */
+  --color-paper: oklch(95.8% 0.024 90); --color-paper-2: oklch(92.6% 0.030 90); --color-paper-3: oklch(89% 0.034 90); --color-white: oklch(98.6% 0.010 95);
+  --color-ink: oklch(23% 0.050 152); --color-ink-2: oklch(33% 0.048 150); --color-muted: oklch(46% 0.034 142);
+  --color-rule: oklch(83% 0.024 112); --color-rule-2: oklch(68% 0.042 138);
+  --color-accent: oklch(46% 0.135 142); --color-accent-dark: oklch(39% 0.115 143); --color-accent-2: oklch(86% 0.075 128); --color-accent-ink: oklch(97% 0.015 95); --color-focus: oklch(46% 0.135 142);
+  --color-apple: oklch(52% 0.190 25); --color-error: oklch(50% 0.180 27);
+  --tint-moss: oklch(90.6% 0.040 118); --tint-pink: oklch(91% 0.040 20); --tint-butter: oklch(92.5% 0.065 95); --tint-sky: oklch(91% 0.030 225); --tint-clay: oklch(89.5% 0.050 55);
+  --on-pink: oklch(42% 0.120 20); --on-butter: oklch(41% 0.075 80); --on-sky: oklch(40% 0.070 240); --on-clay: oklch(42% 0.105 45); --on-moss: oklch(36% 0.090 143);
+  /* กราฟ: แท่งใช้ accent ขีดของช่วงก่อนหน้าใช้สีนี้ */
+  --color-was: oklch(56% 0.040 135);
+  --shadow-pop: 0 14px 36px color-mix(in oklab, var(--color-ink) 16%, transparent);
+  /* ผ้าลายตาราง ใช้เป็นแถบท้ายหน้าและพื้นหน้าว่าง */
+  --check: oklch(80% 0.075 130 / 0.50); --gingham: repeating-linear-gradient(90deg, var(--check) 0 14px, transparent 14px 28px), repeating-linear-gradient(0deg, var(--check) 0 14px, transparent 14px 28px);
+  --font-display: "Maitree", ui-serif, Georgia, serif; --font-body: "Anuphan", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 18px; --radius-field: 14px; --radius-pill: 999px; --rule-hair: 1px;
+  --display-weight: 700; --tracking-display: -0.01em;
+}

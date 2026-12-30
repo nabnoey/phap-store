@@ -1,0 +1,21 @@
+/* Hallmark · shape: print sheets · theme: Garden (by request, recoloured from Editorial) · imagery: none · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H4 E4 S4 R4 V4 · weakest: V, paper forms stay black on white so any printer reproduces them */
+@import url("./tokens.css");
+@import url("./base.css");
+@import url("./shared.css");
+:root { --ink: oklch(0% 0 0); --sheet: oklch(100% 0 0); }
+body { background: var(--color-paper-2); }
+.bar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm) var(--space-lg); padding: var(--space-md) var(--space-lg); background: var(--color-paper); border-bottom: 1px solid var(--color-rule); } .bar h1 { max-width: none; font-size: var(--text-xl); } .bar p { font-size: var(--text-sm); }
+.pages { display: grid; justify-content: center; justify-items: center; gap: var(--space-lg); padding: var(--space-lg); }
+.label, .slip { background: var(--sheet); color: var(--ink); } .label b, .slip b, .slip h2, .slip h3 { color: inherit; } .qr__fg { fill: var(--ink); } .qr__bg { fill: var(--sheet); }
+.label { display: flex; flex-direction: column; gap: 3mm; width: 100mm; height: 150mm; padding: 5mm; overflow: hidden; font-size: 3.2mm; line-height: 1.45; } .label .qr { width: 24mm; margin: -2mm; }
+.label__from { display: grid; grid-template-columns: minmax(0, 1fr) 24mm; gap: 3mm; padding-bottom: 3mm; border-bottom: 0.4mm solid var(--ink); } .label__from b { font-size: 4.4mm; }
+.label__to { flex: 1; font-size: 4.6mm; line-height: 1.4; } .label__to > p:first-child { font-size: 3.2mm; } .label__to b { display: block; font-size: 6.6mm; line-height: 1.35; } .label__tel { font-size: 5.4mm; font-weight: 600; } .label__zip { margin-top: 1mm; font-size: 8mm; font-weight: 600; line-height: 1.2; }
+.label__cod { max-width: none; padding: 2.5mm 3mm; background: var(--ink); color: var(--sheet); font-size: 4.4mm; } .label__cod b { float: right; font-size: 6mm; line-height: 1.05; } .label__cod--no { border: 0.4mm solid var(--ink); background: none; color: var(--ink); }
+.label__foot { padding-top: 2mm; border-top: 0.25mm solid var(--ink); font-size: 3mm; } .label__foot p { font-size: 3.6mm; } .label__foot li { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.slip { display: grid; align-content: start; gap: 6mm; width: min(100%, 190mm); padding: 10mm; font-size: 0.9375rem; } .slip__head { display: flex; justify-content: space-between; gap: 8mm; padding-bottom: 4mm; border-bottom: 1px solid var(--ink); } .slip__head > :last-child { text-align: right; } .slip h2 { font-size: 1.5rem; } .slip h3 { font: 600 1rem/1.5 var(--font-body); } .slip tbody tr { border-color: oklch(75% 0 0); break-inside: avoid; } .slip thead th { color: inherit; } .slip .num + td, .slip .num + th { padding-left: 6mm; }
+.box { display: inline-block; width: 4mm; height: 4mm; margin-right: 2mm; border: 0.3mm solid var(--ink); vertical-align: -0.6mm; } .slip__what { display: flex; gap: 3mm; } .slip__what img { width: 40px; height: 50px; object-fit: cover; } .slip__qty { font-size: 1.25rem; font-weight: 600; }
+.slip__sum { width: 60mm; margin-left: auto; } .slip__sum > div { display: flex; justify-content: space-between; } .slip__sum > :last-child { margin-top: 1mm; padding-top: 1mm; border-top: 1px solid var(--ink); font-weight: 600; } .slip__note { padding: 3mm; border: 1px solid var(--ink); }
+@media (max-width: 30rem) { .pages { justify-content: start; padding: var(--space-sm); overflow-x: auto; } }
+@media print { body { background: var(--sheet); } .bar, .skip { display: none; } .pages { display: block; padding: 0; } .label, .slip { break-after: page; } .label:last-child, .slip:last-child { break-after: auto; } .slip { width: auto; padding: 0; } }
+@page { margin: 12mm; } @page label { size: 100mm 150mm; margin: 0; } .sheet--label .label { page: label; }
