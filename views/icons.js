@@ -39,6 +39,15 @@ const I = {
   eye: '<path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/>',
   chat: '<path d="M4 5h16v11H11l-4.5 3.5V16H4z"/><path d="M8 9h8M8 12h5"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  home: '<path d="M4 11.2L12 4.5l8 6.7"/><path d="M6 10v9.5h4.5V14h3v5.5H18V10"/>',
+  fresh: '<path d="M8 4.5L4 7l1.7 4 2.3-.9V20h8v-9.9l2.3.9L20 7l-4-2.5"/><path d="M12 9.2v5M9.5 11.7h5"/>',
+  match: '<path d="M12 9V8.2a2 2 0 1 0-2-2"/><path d="M12 9l8 5.7a1.4 1.4 0 0 1-.8 2.5H4.8A1.4 1.4 0 0 1 4 14.7L12 9z"/>',
+  bolt: '<path d="M13 3.5L5.5 13.5h5L10 20.5l7.5-10.5h-5L13 3.5z"/>',
+  star: '<path d="M12 4.2l2.4 4.9 5.4.7-4 3.7 1 5.3-4.8-2.6-4.8 2.6 1-5.3-4-3.7 5.4-.7L12 4.2z"/>',
+  ruler: '<path d="M3.5 15.5l12-12 5 5-12 12-5-5z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',
+  minus: '<path d="M5 12h14"/>',
+  cash: '<rect x="3.5" y="6.5" width="17" height="11" rx="1.8"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
+  tag: '<path d="M12.5 4.5H19a.5.5 0 0 1 .5.5v6.5L11 20l-7-7 8.5-8.5z"/><circle cx="15.8" cy="8.2" r="1.1"/>',
   filter: '<path d="M4 6.5h16M7 12h10M10 17.5h4"/>',
 };
 export const icon = (name) => raw(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[name]}</svg>`);

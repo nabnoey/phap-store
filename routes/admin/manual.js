@@ -8,7 +8,7 @@ import { icon } from '../../views/icons.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/, ROWS = 4, MAX = 30;
 export default function ({ get, post }, db) {
-  const choices = () => db.all('SELECT v.id, v.sku, v.size, v.color, v.stock, p.name, p.price, p.image FROM variants v JOIN products p ON p.id = v.product_id WHERE v.active = 1 AND p.active = 1 AND v.stock > 0 ORDER BY p.name, v.id').map((v) => ({ ...v, label: `${v.name} ${v.color} ${sizeName(v.size)} [${v.sku}]` }));
+  const choices = () => db.all('SELECT v.id, v.sku, v.size, v.color, v.stock, p.name, p.price, p.image FROM variants v JOIN goods p ON p.id = v.product_id WHERE v.active = 1 AND p.active = 1 AND v.stock > 0 ORDER BY p.name, v.id').map((v) => ({ ...v, label: `${v.name} ${v.color} ${sizeName(v.size)} [${v.sku}]` }));
   const page = (c, error, errors = {}, status = 200) => {
     const vs = choices(), v = (k, other = '') => (c.f ? c.f(k) : c.query.get(k) || other), ship = shipping(db), rows = Math.max(ROWS, c.f ? c.form.getAll('item').length : 0);
     const f = (n, l, o = {}) => field(n, l, { value: v(n), error: errors[n], ...o }), typed = (k, i) => (c.f ? String(c.form.getAll(k)[i] ?? '') : '');

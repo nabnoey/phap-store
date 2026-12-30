@@ -6,6 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDb, backfillMoves } from '../lib/db.js';
 import * as S from '../lib/store.js';
 import { cfg, saveSettings } from '../lib/settings.js';
+import { tree } from '../lib/catalog.js';
+import { looks } from '../lib/looks.js';
 import { allowed, roleOf } from '../lib/staff.js';
 import { toCsv } from '../lib/csv.js';
 import { int } from '../lib/input.js';
@@ -63,7 +65,7 @@ test('สั่งซื้อ: ตัดสต็อก ใช้คูปอ�
 
 test('สั่งซื้อ: ของไม่พอแล้วต้องไม่มีอะไรเปลี่ยน', () => {
   add(3); db.run('UPDATE variants SET stock = 2'); refuse(() => place());
-  assert.equal(stock(), 2); assert.equal(db.get('SELECT COUNT(*) n FROM orders').n, 0); assert.equal(S.cartCount(db, s.session.cart_id), 3);
+  assert.equal(stock(), 2); assert.equal(db.get('SELECT COUNT(*) n FROM orders').n, 0); assert.equal(S.getCart(db, s.session.cart_id).count, 3); assert.equal(S.cartCount(db, s.session.cart_id), 1, 'ไอคอนนับเป็นรายการ');
 });
 
 const log = () => db.all('SELECT reason, delta, balance FROM stock_moves WHERE variant_id = ? ORDER BY id', v).map((m) => [m.reason, m.delta, m.balance]);
@@ -136,8 +138,8 @@ test('เข้าสู่ระบบ: รหัสผ่านแฮช sessi
   const pass = await hashPassword('test-only-pass');
   assert.ok(await verifyPassword('test-only-pass', pass)); assert.ok(!(await verifyPassword('x', pass))); assert.ok(!(await verifyPassword('x', undefined)));
   db.run("INSERT INTO users (email,name,pass,created_at) VALUES ('a@example.com','ก',?,0)", pass); add(2);
-  const n = login(db, s.session, 1); assert.equal(findSession(db, s.token), undefined); assert.equal(S.cartCount(db, n.session.cart_id), 2);
-  assert.equal(S.cartCount(db, login(db, createSession(db).session, 1).session.cart_id), 2);
+  const n = login(db, s.session, 1); assert.equal(findSession(db, s.token), undefined); assert.equal(S.getCart(db, n.session.cart_id).count, 2);
+  assert.equal(S.getCart(db, login(db, createSession(db).session, 1).session.cart_id).count, 2);
 });
 
 test('ตั้งค่า: มีค่าเริ่มต้น บันทึกแล้วมีผลทันที และไม่รับค่าที่ไม่รู้จัก', () => {
@@ -168,12 +170,18 @@ test('ฐานข้อมูลรุ่นแรก: เปิดด้วย
       CREATE TABLE orders (id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, user_id INTEGER, session_id TEXT, email TEXT NOT NULL, status TEXT NOT NULL, method TEXT NOT NULL, payment TEXT NOT NULL DEFAULT 'unpaid', card_last4 TEXT, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL, shipping INTEGER NOT NULL, total INTEGER NOT NULL, coupon TEXT, ship_method TEXT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, line TEXT NOT NULL, district TEXT NOT NULL, province TEXT NOT NULL, postcode TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', tracking TEXT, created_at INTEGER NOT NULL);
       CREATE TABLE order_items (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, product_id INTEGER, variant_id INTEGER, name TEXT NOT NULL, size TEXT NOT NULL, color TEXT NOT NULL, image TEXT NOT NULL, price INTEGER NOT NULL, qty INTEGER NOT NULL);
       CREATE TABLE order_events (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
-      INSERT INTO products (slug,name,category_id,price,created_at) VALUES ('old','เสื้อเก่า',1,300,1000); INSERT INTO variants (product_id,size,color,sku,stock) VALUES (1,'M','ขาว','OLD',7);
+      CREATE TABLE categories (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0); INSERT INTO categories (slug,name) VALUES ('tees','เสื้อยืด');
+      CREATE TABLE cart_items (cart_id INTEGER NOT NULL, variant_id INTEGER NOT NULL, qty INTEGER NOT NULL, PRIMARY KEY (cart_id, variant_id)); INSERT INTO cart_items VALUES (1,1,2);
+      INSERT INTO coupons (code,type,value) VALUES ('OLD10','percent',10);
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO settings VALUES ('look','old,older,nope'), ('look_title','ชุดของร้านเดิม');
+      INSERT INTO products (slug,name,category_id,price,created_at) VALUES ('old','เสื้อเก่า',1,300,1000); INSERT INTO products (slug,name,category_id,price,created_at) VALUES ('older','กระโปรงเก่า',1,250,1000); INSERT INTO variants (product_id,size,color,sku,stock) VALUES (1,'M','ขาว','OLD',7); INSERT INTO variants (product_id,size,color,sku,stock) VALUES (2,'M','ดำ','OLD2',4);
       INSERT INTO orders (number,email,status,method,payment,subtotal,discount,shipping,total,ship_method,name,phone,line,district,province,postcode,created_at) VALUES ('PHOLD1','a@example.com','cancelled','card','refunded',300,0,45,345,'standard','ก','0','ข','ค','ง','50000',2000), ('PHOLD2','a@example.com','processing','card','paid',300,0,45,345,'standard','ก','0','ข','ค','ง','50000',3000);
       INSERT INTO order_items (order_id,product_id,variant_id,name,size,color,image,price,qty) VALUES (1,1,1,'เสื้อเก่า','M','ขาว','',300,1), (2,1,1,'เสื้อเก่า','M','ขาว','',300,1);`); old.close();
     for (let i = 0; i < 2; i += 1) {
       const now = openDb(file); assert.equal(now.get("SELECT refunded r FROM orders WHERE number = 'PHOLD1'").r, 345); assert.equal(now.get("SELECT refunded r FROM orders WHERE number = 'PHOLD2'").r, 0); assert.equal(now.get('SELECT cost FROM products').cost, null); assert.equal(now.get('SELECT channel FROM orders').channel, 'web');
-      assert.deepEqual(now.all('SELECT reason, delta, balance FROM stock_moves ORDER BY id').map((m) => Object.values(m)), [['open', 8, 8], ['order', -1, 7]]); assert.equal(cfg(now).name, 'พับ'); now.close();
+      assert.deepEqual(now.all('SELECT reason, delta, balance FROM stock_moves WHERE variant_id = 1 ORDER BY id').map((m) => Object.values(m)), [['open', 8, 8], ['order', -1, 7]]); assert.equal(cfg(now).name, 'พับ');
+      assert.deepEqual(tree(now).map((k) => [k.slug, k.kids.length]), [['tees', 0]], 'หมวดเดิมกลายเป็นหมวดหลัก'); assert.equal(now.get('SELECT picked FROM cart_items').picked, 1, 'ของในตะกร้าเดิมถูกติ๊กไว้'); assert.equal(now.get('SELECT shown FROM coupons').shown, 0, 'โค้ดเดิมต้องไม่ถูกโชว์เอง'); assert.deepEqual(Object.values(now.get('SELECT price, compare_at, deal_id FROM goods')), [300, null, null]);
+      const [set, ...more] = looks(now); assert.equal(more.length, 0); assert.equal(set.name, 'ชุดของร้านเดิม'); assert.deepEqual(set.items.map((p) => p.slug).sort(), ['old', 'older'], 'ชุดที่จับคู่ไว้ในรุ่นก่อนกลายเป็นชุดแมตช์'); assert.equal(now.get("SELECT COUNT(*) n FROM settings WHERE key LIKE 'look%'").n, 0); assert.equal(now.get("SELECT role FROM categories WHERE slug = 'tees'").role, 'top'); now.close();
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

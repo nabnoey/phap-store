@@ -5,7 +5,8 @@ import { int, like, pageAt, DAY } from '../../lib/input.js';
 import { sendCsv } from '../../lib/csv.js';
 import { csrf, pager, sizeName, swatch } from '../../views/layout.js';
 import { moveStock, ShopError, STOCK_REASONS } from '../../lib/store.js';
-import { show, head, tabs, tag, thumb, empty } from '../../views/admin.js';
+import { IN_CATEGORY } from '../../lib/catalog.js';
+import { show, head, tabs, tag, thumb, empty, catOptions } from '../../views/admin.js';
 import { icon } from '../../views/icons.js';
 
 // รายการที่แอดมินบันทึกเองได้ คู่กับคำอธิบายใต้ปุ่มเลือก
@@ -32,14 +33,14 @@ export default function ({ get, post }, db) {
     const link = (over) => { const u = new URLSearchParams(Object.entries({ ...q, ...over }).filter(([, v]) => v)); return `/admin/stock${u.size ? `?${u}` : ''}`; };
     const where = ['1'], args = [];
     if (q.q) { where.push("(p.name LIKE ? ESCAPE '\\' OR v.sku LIKE ? ESCAPE '\\' OR v.color LIKE ? ESCAPE '\\')"); args.push(like(q.q), like(q.q), like(q.q)); }
-    if (q.category) { where.push('k.slug = ?'); args.push(q.category); }
+    if (q.category) { where.push(IN_CATEGORY); args.push(q.category, q.category); }
     if (q.product) { where.push('p.id = ?'); args.push(Number(q.product)); }
-    const from = `FROM variants v JOIN products p ON p.id = v.product_id JOIN categories k ON k.id = p.category_id WHERE ${where.join(' AND ')}`;
+    const from = `FROM variants v JOIN products p ON p.id = v.product_id JOIN categories k ON k.id = p.category_id LEFT JOIN categories m ON m.id = k.parent_id WHERE ${where.join(' AND ')}`;
     const LOW = c.cfg.low_stock, LEVELS = { '': ['ทั้งหมด', ''], low: ['ใกล้หมด', ` AND v.active AND p.active AND v.stock BETWEEN 1 AND ${LOW}`], out: ['หมด', ' AND v.active AND p.active AND v.stock = 0'] };
     const count = (sql) => db.get(`SELECT COUNT(*) n ${from}${sql}`, ...args).n;
     const total = count(LEVELS[q.status][1]), [at, pages] = pageAt(c, total, PER);
     const rows = db.all(`SELECT v.*, p.name, p.image, p.active on_sale, k.name cat, ${HELD} held, ${SOLD30} sold
-      ${from}${LEVELS[q.status][1]} ORDER BY k.sort, p.name, p.id, v.id LIMIT ? OFFSET ?`, Date.now() - 30 * DAY, ...args, PER, (at - 1) * PER);
+      ${from}${LEVELS[q.status][1]} ORDER BY COALESCE(m.sort, k.sort), k.sort, p.name, p.id, v.id LIMIT ? OFFSET ?`, Date.now() - 30 * DAY, ...args, PER, (at - 1) * PER);
     const groups = [...Map.groupBy(rows, (v) => v.product_id).values()];
     const only = q.product ? db.get('SELECT name FROM products WHERE id = ?', Number(q.product)) : null;
     const mode = error && Object.hasOwn(MODES, c.f('mode')) ? c.f('mode') : q.mode || 'receive';
@@ -53,7 +54,7 @@ export default function ({ get, post }, db) {
     };
     show(c, 'สต็อก', html`${head('สต็อก', { actions: html`<a class="btn" href="/admin/stock.csv">${icon('download')}ส่งออก CSV</a><a class="btn" href="/admin/stock/history">${icon('log')}ประวัติเข้าออก</a>` })}<section class="card card--list">
 ${tabs('กรองตามยอดคงเหลือ', Object.entries(LEVELS).map(([key, [name, sql]]) => [link({ status: key }), name, count(sql), key === q.status]))}
-${find({ status: q.status, product: q.product, mode: q.mode || 'receive' }, q.q, 'ชื่อสินค้า สี หรือ SKU', 'category', 'หมวด', html`<option value="">ทุกหมวด</option>${db.all('SELECT slug, name FROM categories ORDER BY sort').map((k) => html`<option value="${k.slug}" ${k.slug === q.category ? 'selected' : ''}>${k.name}</option>`)}`)}
+${find({ status: q.status, product: q.product, mode: q.mode || 'receive' }, q.q, 'ชื่อสินค้า สี หรือ SKU', 'category', 'หมวด', html`<option value="">ทุกหมวด</option>${catOptions(db, q.category)}`)}
 ${only ? html`<p class="tools__note">แสดงเฉพาะ <b>${only.name}</b> <a href="${link({ product: '' })}">ดูทุกสินค้า</a></p>` : ''}${error ? html`<p class="alert" role="alert">${error.message} ยังไม่ได้บันทึกแถวไหนเลย แก้แล้วกดบันทึกอีกครั้ง</p>` : ''}
 ${rows.length ? html`<form class="stock" method="post" action="/admin/stock${c.url.search}" autocomplete="off" data-stockform>${csrf(c)}
 <div class="stock__head"><div><fieldset class="seg"><legend>จะบันทึกอะไร</legend>${Object.keys(MODES).map((k) => html`<input type="radio" name="mode" id="m-${k}" value="${k}" ${k === mode ? 'checked' : ''}><label for="m-${k}">${STOCK_REASONS[k]}</label>`)}</fieldset><p class="muted stock__hint">${Object.entries(MODES).map(([k, t]) => html`<span class="is-${k}">${t}</span>`)}</p></div>

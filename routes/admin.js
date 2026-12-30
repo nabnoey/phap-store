@@ -11,6 +11,8 @@ import products from './admin/products.js';
 import categories from './admin/categories.js';
 import stock from './admin/stock.js';
 import customers from './admin/customers.js';
+import deals from './admin/deals.js';
+import looks from './admin/looks.js';
 import marketing from './admin/marketing.js';
 import reports from './admin/reports.js';
 import settings from './admin/settings.js';
@@ -24,5 +26,5 @@ const guard = (area) => (c) => {
 export default function (r, db) {
   const at = { get: (area, path, h) => r.get(path, guard(area), h), post: (area, path, h) => r.post(path, guard(area), h) };
   // หน้าที่มีชื่อตายตัว เช่น /admin/orders/new ต้องมาก่อน /admin/orders/:number
-  for (const part of [home, orders, manual, print, order, returns, products, categories, stock, customers, marketing, reports, settings, team]) part(at, db);
+  for (const part of [home, orders, manual, print, order, returns, products, categories, stock, customers, looks, deals, marketing, reports, settings, team]) part(at, db);
 }

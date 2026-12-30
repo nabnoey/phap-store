@@ -116,6 +116,33 @@ $$('[data-product]').forEach((f) => {
   addEventListener('beforeunload', (e) => { if (changed) e.preventDefault(); });
 });
 
+// พิมพ์หาในตารางเลือกสินค้า ใช้ทั้งแฟลชเซลและชุดแมตช์
+$$('[data-pickfind]').forEach((find) => {
+  const f = find.closest('form');
+  find.addEventListener('input', () => { const q = find.value.trim().toLowerCase(); $$('[data-name]', f).forEach((li) => { li.hidden = q !== '' && !li.dataset.name.toLowerCase().includes(q); }); $$('.picks', f).forEach((g) => { g.hidden = !$$('li', g).some((li) => !li.hidden); }); });
+  find.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+});
+// จัดชุดแมตช์: เห็นรูปและราคารวมของชิ้นที่ติ๊กไว้
+$$('[data-look]').forEach((f) => {
+  const rows = $$('[name=p]', f), max = Number(f.dataset.look), pics = $('[data-lookpics]', f), sum = $('[data-looksum]', f), chosen = $('[data-chosen]', f);
+  const sync = () => { const on = rows.filter((r) => r.checked), n = on.length; chosen.textContent = n < 2 ? `เลือกแล้ว ${n} ชิ้น ต้องมีอย่างน้อย 2 ชิ้น` : n > max ? `เลือกไว้ ${n} ชิ้น เอาออกให้เหลือไม่เกิน ${max} ชิ้น` : `เลือกแล้ว ${n} ชิ้น`; pics.replaceChildren(...on.slice(0, 8).map((r) => $('.thumb', r.closest('label')).cloneNode(true))); sum.textContent = n ? `รวมราคาปกติ ${baht(on.reduce((a, r) => a + Number(r.dataset.now), 0))}` : ''; };
+  f.addEventListener('change', sync); sync();
+});
+// จัดแฟลชเซล: เห็นราคาดีลของทุกชิ้นทันทีที่เปลี่ยนเปอร์เซ็นต์ และเตือนถ้าต่ำกว่าทุน
+$$('[data-deal]').forEach((f) => {
+  const rows = $$('[name=p]', f), chosen = $('[data-chosen]', f);
+  const sync = () => {
+    const off = Number(digits(f.elements.percent.value)), ok = off >= 1 && off <= 90;
+    for (const r of rows) { const full = Number(r.dataset.full), deal = Math.min(Number(r.dataset.now), Math.max(1, Math.round((full * (100 - off)) / 100))), out = $('[data-price]', r.closest('label')); out.replaceChildren(); if (ok && r.checked) { out.append(baht(deal)); if (r.dataset.cost && deal < Number(r.dataset.cost)) out.append(make('span', 'late', 'ต่ำกว่าทุน')); } }
+    const n = rows.filter((r) => r.checked).length; chosen.textContent = n ? `เลือกแล้ว ${nf.format(n)} ชิ้น` : 'ยังไม่ได้เลือก';
+  };
+  $('[data-start]', f).addEventListener('click', () => { f.elements.from.value = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 16); });
+  f.addEventListener('click', (e) => { const b = e.target.closest('[data-last]'); if (!b || !f.elements.from.value) return; const at = new Date(`${f.elements.from.value}:00Z`); f.elements.to.value = new Date(at.getTime() + Number(b.dataset.last) * 36e5).toISOString().slice(0, 16); });
+  f.addEventListener('input', sync); f.addEventListener('change', sync); sync();
+});
+// กดชื่อสไตล์เพื่อติดหรือเอาออก
+$$('[data-tag]').forEach((b) => b.addEventListener('click', () => { const box = $('[data-tags]'), list = box.value.split(',').map((x) => x.trim()).filter(Boolean), t = b.dataset.tag; box.value = (list.includes(t) ? list.filter((x) => x !== t) : [...list, t]).join(', '); box.dispatchEvent(new Event('input', { bubbles: true })); }));
+
 // หน้าสต็อก: แสดงยอดใหม่ก่อนกดบันทึก และเตือนถ้าจะออกทั้งที่กรอกค้างไว้
 $$('[data-stockform]').forEach((f) => {
   const sum = $('[data-sum]', f), idle = sum.textContent, btn = $('[data-save]', f);

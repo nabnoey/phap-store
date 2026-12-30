@@ -5,6 +5,7 @@ import { work, sales, daily, best } from '../../lib/work.js';
 import { show, head, badge, pics, thumb, empty, delta, mail } from '../../views/admin.js';
 import { icon } from '../../views/icons.js';
 import { columns, bars } from '../../views/chart.js';
+import { dealItems, dealSales, left } from './deals.js';
 
 const dayName = new Intl.DateTimeFormat('th-TH', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Bangkok' });
 export const dayRows = (now, was) => now.map((d, i) => ({ name: date(d.at), short: String(new Date(d.at + 7 * 36e5).getUTCDate()), now: d.total, was: was[i]?.total || 0 }));
@@ -21,7 +22,7 @@ export default function ({ get }, db) {
       job('stock', w.low + w.out, 'stock', 'butter', 'เติมของที่ใกล้หมด', () => [w.out && `หมดแล้ว ${num(w.out)}`, w.low && `เหลือไม่เกิน ${num(s.low_stock)} ชิ้น ${num(w.low)}`].filter(Boolean).join(' และ') + ' ตัวเลือก', w.out ? '/admin/stock?status=out' : '/admin/stock?status=low', 'ดูสต็อก'),
       job('marketing', w.reviews, 'chat', 'moss', 'ตอบรีวิวลูกค้า', () => 'คำตอบขึ้นใต้รีวิวในหน้าสินค้า', '/admin/reviews', 'ไปตอบ'),
     ].filter((j) => c.can(j.area)), todo = jobs.filter((j) => j.n), clear = jobs.filter((j) => !j.n);
-    const board = html`<section class="card" aria-labelledby="todo"><h2 id="todo" class="visually-hidden">สิ่งที่ต้องทำ</h2>${todo.length ? html`<ul class="jobs">${todo.map((j) => html`<li><span class="jobs__pic tone--${j.tone}">${icon(j.pic)}</span><span class="jobs__n">${num(j.n)}</span><span class="jobs__what"><b>${j.title}</b><span class="muted">${j.detail()}</span></span><a class="btn btn--small" href="${j.href}">${j.go}</a></li>`)}</ul>` : empty('check', 'วันนี้ไม่มีงานค้าง', 'มีออเดอร์ใหม่เมื่อไรจะขึ้นที่นี่')}${todo.length && clear.length ? html`<p class="card__foot">ไม่มีค้าง: ${clear.map((j) => j.title).join(', ')}</p>` : ''}</section>`;
+    const board = html`<section class="card" aria-labelledby="todo"><h2 id="todo" class="visually-hidden">สิ่งที่ต้องทำ</h2>${todo.length ? html`<ul class="jobs">${todo.map((j) => html`<li><a href="${j.href}"><span class="jobs__pic tone--${j.tone}">${icon(j.pic)}</span><span class="jobs__n">${num(j.n)}</span><b>${j.title}</b><span class="jobs__what">${j.detail()}</span><span class="jobs__go">${j.go}${icon('right')}</span></a></li>`)}</ul>` : empty('check', 'วันนี้ไม่มีงานค้าง', 'มีออเดอร์ใหม่เมื่อไรจะขึ้นที่นี่')}${todo.length && clear.length ? html`<p class="card__foot">ไม่มีค้าง: ${clear.map((j) => j.title).join(', ')}</p>` : ''}</section>`;
     let money = '';
     if (c.can('reports')) {
       const from = dayStart(6), now = daily(db, from, 7), was = daily(db, from - 7 * DAY, 7), week = sales(db, from, from + 7 * DAY), prev = sales(db, from - 7 * DAY, from), today = now.at(-1);
@@ -29,8 +30,14 @@ export default function ({ get }, db) {
       money = html`<div class="split"><section class="card"><div class="card__head"><h2>ยอดขาย 7 วัน</h2><a href="/admin/reports">ดูรายงาน</a></div><p class="hero-n">${baht(week.total)}</p><p class="hero-n__foot">${delta(week.total, prev.total)}<span class="muted">วันนี้ ${baht(today.total)} จาก ${num(today.orders)} ออเดอร์</span></p>${columns(dayRows(now, was), { title: 'ยอดขายรายวัน', now: '7 วันนี้', was: '7 วันก่อนหน้า' })}</section>
 <section class="card"><div class="card__head"><h2>ขายดี 30 วัน</h2><a href="/admin/reports?days=30#products">ดูทั้งหมด</a></div>${top.length ? bars(top.map((t) => ({ name: t.name, value: t.qty, image: t.image, href: t.id ? `/admin/products/${t.id}` : '' })), { show: (n) => `${num(n)} ชิ้น`, head: (r) => thumb(r.image) }) : html`<p>ยังไม่มียอดขายใน 30 วันนี้</p>`}</section></div>`;
     }
+    // แฟลชเซลที่กำลังขาย หรือรอบถัดไปที่ตั้งไว้
+    let sale = '';
+    if (c.can('marketing')) {
+      const now = Date.now(), d = db.get('SELECT * FROM deals WHERE ends_at > ? ORDER BY starts_at > ?, ends_at LIMIT 1', now, now), live = d && d.starts_at <= now, s = live && dealSales(db, d);
+      sale = html`<section class="card ${live ? 'card--live' : ''}"><div class="card__head"><h2>${d ? d.name : 'แฟลชเซล'}</h2><a href="/admin/deals">${d ? 'ดูทั้งหมด' : 'แฟลชเซลที่ผ่านมา'}</a></div>${d ? html`<div class="dealist__mid"><p>${pics(dealItems(db, d.id), 6)}<span>${live ? html`เหลือเวลา <b>${left(d.ends_at - now)}</b>` : html`เริ่มในอีก <b>${left(d.starts_at - now)}</b>`} ลด ${num(d.percent)}%</span></p>${live ? html`<dl class="stats stats--tight"><div class="stat"><dt>ขายได้</dt><dd>${num(s.qty)} ชิ้น</dd></div><div class="stat"><dt>ยอดขาย</dt><dd>${baht(s.total)}</dd></div></dl>` : ''}</div>` : html`<p>ตอนนี้ไม่มีแฟลชเซล หน้าแรกจะโชว์ของลดราคาแทน</p><p><a class="btn btn--small" href="/admin/deals/new">${icon('plus')}จัดแฟลชเซล</a></p>`}</section>`;
+    }
     const last = db.all('SELECT * FROM orders ORDER BY created_at DESC LIMIT 6'), items = Map.groupBy(db.all(`SELECT order_id, image, qty FROM order_items WHERE order_id IN (${last.map((o) => o.id).join(',') || 0})`), (i) => i.order_id);
-    show(c, 'งานวันนี้', html`${head('งานวันนี้', { note: dayName.format(new Date()), actions: c.can('money') ? html`<a class="btn btn--primary" href="/admin/orders/new">${icon('plus')}เปิดออเดอร์เอง</a>` : '' })}${board}${money}
+    show(c, 'งานวันนี้', html`${head('งานวันนี้', { note: dayName.format(new Date()), actions: c.can('money') ? html`<a class="btn btn--primary" href="/admin/orders/new">${icon('plus')}เปิดออเดอร์เอง</a>` : '' })}${board}${sale}${money}
 <section class="card"><div class="card__head"><h2>ออเดอร์ล่าสุด</h2><a href="/admin/orders">ดูทั้งหมด</a></div>${last.length ? html`<ul class="mini mini--orders">${last.map((o) => html`<li>${pics(items.get(o.id) || [], 2)}<span class="mini__what"><a href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${o.name} ${ago(o.created_at)}</span></span>${badge(o.status)}<b class="num">${baht(o.total)}</b></li>`)}</ul>` : html`<p>ยังไม่มีออเดอร์</p>`}</section>`);
   });
 

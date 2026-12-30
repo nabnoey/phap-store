@@ -1,0 +1,36 @@
+// แฟลชเซล: ราคาลดและกลับเองตามเวลา หลังร้านตั้งได้ และลูกค้าไม่ถูกเก็บเกินโดยไม่รู้ตัว
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { shop, addr, ledgerIsRight } from './helpers.js';
+import { isoMinute } from '../lib/input.js';
+
+const x = shop(), { client, as, pick, put, buy, order, count } = x, H = 36e5, now = () => Date.now();
+const good = (slug) => x.db.get('SELECT id, price, compare_at, deal_id FROM goods WHERE slug = ?', slug), base = (slug) => x.db.get('SELECT id, price, compare_at FROM products WHERE slug = ?', slug), clear = () => x.db.run('DELETE FROM deals');
+const form = (o = {}) => ({ name: 'ดีลทดสอบ', percent: 30, from: isoMinute(now() - H), to: isoMinute(now() + 5 * H), p: [base('jogger-cargo').id], ...o });
+
+test('ราคาดีลคิดจากราคาเต็ม ไม่ทำให้แพงขึ้น มีผลเฉพาะในช่วงเวลา และตารางสินค้าเดิมไม่ถูกแก้', async () => {
+  clear(); const a = await as('manager'), sale = base('nordic-knit'), plain = base('jogger-cargo'); assert.ok(sale.compare_at > sale.price); await a.get('/admin/deals/new'); await a.done('/admin/deals/new', form({ percent: 30, p: [sale.id, plain.id] }));
+  assert.deepEqual([good('nordic-knit').price, good('nordic-knit').compare_at], [Math.round(sale.compare_at * 0.7), sale.compare_at]); assert.deepEqual([good('jogger-cargo').price, good('jogger-cargo').compare_at], [Math.round(plain.price * 0.7), plain.price]); assert.deepEqual(base('jogger-cargo'), plain);
+  x.db.run('UPDATE deals SET percent = 5'); assert.equal(good('nordic-knit').price, sale.price, 'ลดน้อยกว่าเดิมต้องใช้ราคาเดิม'); x.db.run('UPDATE deals SET starts_at = ?, ends_at = ?', now() + H, now() + 2 * H); assert.equal(good('jogger-cargo').price, plain.price, 'ยังไม่เริ่ม'); x.db.run('UPDATE deals SET starts_at = ?, ends_at = ?', now() - 2 * H, now() - H); assert.equal(good('jogger-cargo').price, plain.price, 'จบแล้ว'); assert.equal(good('jogger-cargo').deal_id, null);
+});
+test('หน้าร้านโชว์เวลาจบจริง ตะกร้าและออเดอร์ใช้ราคาดีล จบแล้วกลับเป็นราคาปกติ', async () => {
+  clear(); const a = await as('manager'), c = client(), v = pick(); assert.doesNotMatch((await c.get('/')).text, /data-ends/); await a.get('/admin/deals/new'); await a.done('/admin/deals/new', form()); const d = x.db.get('SELECT * FROM deals'); for (const p of ['/', '/p/jogger-cargo', '/shop?deal=1']) assert.match((await c.get(p)).text, new RegExp(`data-ends="${d.ends_at}"`), p);
+  const n = await buy(c, 'cod', { v }), o = order(n); assert.equal(o.subtotal, 483); assert.equal(x.db.get('SELECT price FROM order_items WHERE order_id = ?', o.id).price, 483); assert.match((await a.get('/admin/deals')).text, /1 ชิ้น/);
+  const sold = async () => /ขายแล้ว (\d+) ชิ้น/.exec((await c.get('/')).text)?.[1] ?? '0'; assert.equal(await sold(), '1'); await buy(c, 'promptpay', { v }); assert.equal(await sold(), '1', 'ยังไม่จ่ายต้องไม่นับว่าขายแล้ว'); await a.get(`/admin/orders/${n}`); await a.done(`/admin/orders/${n}/status`, { to: 'cancelled' }); assert.equal(await sold(), '0'); await a.get('/admin/deals'); await a.done(`/admin/deals/${d.id}/end`); assert.doesNotMatch((await c.get('/')).text, /data-ends/); assert.equal(order(await buy(c, 'cod', { v })).subtotal, 690);
+});
+test('ดีลจบระหว่างจ่ายเงิน: ต้องให้ดูยอดใหม่ก่อน และเปลี่ยนวิธีส่งไม่ทำให้ติด', async () => {
+  clear(); const a = await as('manager'), c = client(); await a.get('/admin/deals/new'); await a.done('/admin/deals/new', form()); await put(c); const hidden = async () => Object.fromEntries([...(await c.get('/checkout')).text.matchAll(/name="(expect_\w+)" value="(\d+)"/g)].map((m) => [m[1], m[2]])), who = { email: 'late@example.com', ...addr, method: 'cod' }, seen = await hidden(), n = count('orders'); assert.deepEqual(seen, { expect_standard: '528', expect_express: '573' });
+  x.db.run('UPDATE deals SET ends_at = ?', now() - 1); const r = await c.post('/checkout', { ...who, ...seen, ship: 'express' }); assert.equal(r.status, 409); assert.match(r.text, /ยอดเปลี่ยนเป็น ฿780/); assert.equal(count('orders'), n); assert.equal((await c.post('/checkout', { ...who, ...(await hidden()), ship: 'express' })).status, 303);
+});
+test('หลังร้าน: ค่าที่เป็นไปไม่ได้ไม่ผ่านและที่เลือกไว้ไม่หาย สินค้าเดียวอยู่สองดีลซ้อนเวลาไม่ได้', async () => {
+  clear(); const a = await as('manager'), id = base('jogger-cargo').id; await a.get('/admin/deals/new'); for (const bad of [{ name: 'x' }, { percent: 0 }, { percent: 91 }, { percent: 'x' }, { from: '' }, { to: isoMinute(now() - 2 * H) }, { from: isoMinute(now() + 9 * H), to: isoMinute(now() + 8 * H) }, { to: isoMinute(now() + 61 * 24 * H) }, { p: [] }, { p: ['x', 99999] }]) { const r = await a.post('/admin/deals/new', form(bad)); assert.equal(r.status, 422, JSON.stringify(bad)); if (!('p' in bad)) assert.match(r.text, new RegExp(`value="${id}" checked`)); } assert.equal(count('deals'), 0);
+  await a.done('/admin/deals/new', form()); assert.match((await a.post('/admin/deals/new', form({ name: 'ซ้อน' }))).text, /ช่วงเวลาเดียวกันแล้ว/); await a.done('/admin/deals/new', form({ name: 'ต่อกัน', from: isoMinute(now() + 6 * H), to: isoMinute(now() + 9 * H) })); assert.equal(count('deals'), 2);
+  const live = x.db.get('SELECT id FROM deals ORDER BY id LIMIT 1').id; await a.done(`/admin/deals/${live}`, form({ percent: 40 })); assert.equal(good('jogger-cargo').price, 414); await a.post(`/admin/deals/${live}/delete`); assert.equal(count('deals WHERE id = ?', live), 1, 'กำลังขายอยู่ต้องจบก่อน'); await a.done(`/admin/deals/${live}/end`); await a.post(`/admin/deals/${live}/end`);
+  await a.done(`/admin/deals/${live}`, form({ to: isoMinute(now() + 2 * H) })); assert.equal(count('deals'), 3, 'ใช้ดีลที่จบแล้วซ้ำต้องได้รอบใหม่ ประวัติเดิมอยู่ครบ'); const [was, again] = [live, x.db.get('SELECT MAX(id) id FROM deals').id].map((k) => x.db.get('SELECT * FROM deals WHERE id = ?', k)); assert.ok(again.starts_at >= was.ends_at, 'เวลาเริ่มที่ผ่านไปแล้วต้องแปลว่าเริ่มเดี๋ยวนี้ ไม่กินยอดของรอบเก่า'); await a.done(`/admin/deals/${live}/delete`); assert.equal(count('deals'), 2);
+});
+test('จัดแฟลชเซลจากหน้าสินค้า ติดสไตล์ทีเดียวหลายชิ้น และคนแพ็กเข้าไม่ได้', async () => {
+  const a = await as('manager'), k = await as('packer'); await a.get('/admin/products'); const r = await a.post('/admin/products/bulk', { do: 'deal', id: [3, 5] }); assert.equal(r.to, '/admin/deals/new?ids=3,5'); assert.equal((await a.get(r.to)).text.match(/checked data-full/g).length, 2);
+  await a.done('/admin/products/bulk', { do: 'tag', id: [3, 5], tag: '#หน้าหนาว' }); await a.done('/admin/products/bulk', { do: 'tag', id: [3], tag: 'หน้าหนาว' }); assert.equal(count("product_tags WHERE tag = 'หน้าหนาว'"), 2); assert.match((await client().get(`/shop?style=${encodeURIComponent('หน้าหนาว')}`)).text, /2 แบบ/); await a.post('/admin/products/bulk', { do: 'tag', id: [3], tag: '#' });
+  await k.get('/admin'); for (const p of ['/admin/deals', '/admin/deals/new']) assert.equal((await k.get(p)).status, 403); assert.equal((await k.post('/admin/deals/new', form())).status, 403); assert.doesNotMatch((await k.get('/admin')).text, /แฟลชเซล/);
+});
+test('สต็อกตรงกับประวัติ และมีบันทึกว่าใครตั้งและจบดีล', () => { ledgerIsRight(x.db); for (const t of ['ตั้งแฟลชเซล', 'แก้แฟลชเซล', 'จบแฟลชเซล', 'ลบแฟลชเซล']) assert.ok(count('activity WHERE action = ?', t), t); });
