@@ -17,4 +17,4 @@ services:
       # กุญแจของตัวส่งอีเมล Render สุ่มให้และใช้จับคู่เอง เหลือเพิ่ม MAIL_URL ตาม DEPLOY.md
       - key: MAIL_KEY
         generateValue: true
-      # อยากให้ข้อมูลไม่หายตอนร้านหลับ เพิ่ม BACKUP_ สี่ตัวในหน้า Environment ตาม DEPLOY.md ข้อ 3
+      # อยากให้ข้อมูลไม่หายตอนร้านหลับ เพิ่ม BACKUP_ ห้าตัวในหน้า Environment ตาม DEPLOY.md ข้อ 3

@@ -1,4 +1,4 @@
-# ส่งฐานข้อมูลไปเก็บที่ Backblaze B2 ค่าทั้งหมดมาจากตัวแปรของโฮสต์ ดู start.sh
+# ส่งฐานข้อมูลไปเก็บที่ Supabase Storage หรือที่เก็บแบบ S3 เจ้าอื่น ค่าทั้งหมดมาจากตัวแปรของโฮสต์ ดู start.sh
 # ช่องสั่งงานภายในเครื่อง ร้านใช้ถามว่าข้อมูลไปถึงที่เก็บแล้วหรือยัง
 socket:
   enabled: true
@@ -12,3 +12,4 @@ dbs:
       endpoint: ${BACKUP_ENDPOINT}
       region: ${BACKUP_REGION}
       force-path-style: true
+      sign-payload: true
