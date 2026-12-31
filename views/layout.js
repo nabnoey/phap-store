@@ -39,7 +39,7 @@ export const round = (k, href, o = {}) => html`<a class="round" href="${href}">$
 // ปุ่มย้อนกลับ: from() พากลับหน้าที่เพิ่งมา ถ้าไม่ได้มาจากในเว็บให้ไปหน้าสำรอง ส่วน back() ไปหน้าที่กำหนดเสมอ
 export const back = (href, label, attrs = '') => html`<a class="back" href="${href}" ${raw(attrs)}>${icon('left')}${label}</a>`;
 export function from(c, spare, label = 'ย้อนกลับ') {
-  const ref = c.req.headers.referer, u = ref && URL.canParse(ref) ? new URL(ref) : null, ok = u && u.host === c.req.headers.host && u.pathname !== c.path && !/^\/(login|register|logout|admin)/.test(u.pathname);
+  const u = c.from, ok = u && u.pathname !== c.path && !/^\/(login|register|logout|admin)/.test(u.pathname);
   return back(ok ? u.pathname + u.search : spare, label, ok ? 'data-back' : '');
 }
 const shopUrl = (slug) => `/shop?category=${encodeURIComponent(slug)}`;

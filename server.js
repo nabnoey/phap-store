@@ -9,7 +9,7 @@ import { createSession, findSession, cleanup } from './lib/auth.js';
 import { cartCount, closeShipped, expirePending, ShopError } from './lib/store.js';
 import { cfg } from './lib/settings.js';
 import { allowed, roleOf } from './lib/staff.js';
-import { HostError, hosting, ipOf, lockDemoAccounts } from './lib/host.js';
+import { HostError, hosting, ipOf, lockDemoAccounts, ownPage } from './lib/host.js';
 import { page } from './views/layout.js';
 import { adminOpts } from './views/admin.js';
 import { html } from './lib/html.js';
@@ -28,14 +28,15 @@ const HEADERS = {
 const REVIEW_LIMIT = 40 * 1024 * 1024, CHUNK = 2 * 1024 * 1024;
 const same = (a, b) => { const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b ?? '')); return x.length === y.length && timingSafeEqual(x, y); };
 
-export function createApp(db, { secure = false, ipHeader = '' } = {}) {
+export function createApp(db, { secure = false, ipHeaders = [], site = '', lasting = true } = {}) {
   const router = createRouter();
   for (const register of [shop, checkout, account, admin]) register(router, db);
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
-    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeader), user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
+    res.setHeader('cache-control', 'private, no-store'); // มีตะกร้าและบัญชีของแต่ละคน ห้ามใครจำแทน รูปกับไฟล์หน้าตาเว็บตั้งค่าของตัวเองทับ
+    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeaders), from: ownPage(req, site), site, lasting, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       if (res.headersSent) return;
       res.writeHead(status, { 'content-type': type, ...extra });
@@ -98,7 +99,7 @@ export function createApp(db, { secure = false, ipHeader = '' } = {}) {
       for (const h of m.handlers) { await h(c); if (res.headersSent) return; }
     } catch (e) {
       if (res.headersSent) return;
-      if (e instanceof ShopError) { c.flash(e.message, 'error'); const back = req.headers.referer ? new URL(req.headers.referer) : null; return c.redirect(back && back.host === req.headers.host ? back.pathname + back.search : '/cart'); }
+      if (e instanceof ShopError) { c.flash(e.message, 'error'); return c.redirect(c.from ? c.from.pathname + c.from.search : '/cart'); }
       if (e instanceof HttpError) return c.session ? fail(e.status, 'ทำรายการไม่ได้', e.message) : send(e.status, e.message, 'text/plain; charset=utf-8');
       console.error(e);
       return c.session ? fail(500, 'ระบบขัดข้อง', 'ลองอีกครั้งในอีกสักครู่') : send(500, 'error', 'text/plain');
@@ -114,6 +115,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const chores = () => { cleanup(db); expirePending(db); closeShipped(db); }; chores();
     setInterval(() => { try { chores(); } catch (e) { console.error(e); } }, 10 * 6e4).unref();
     // เปิดเฉพาะในเครื่อง ตั้ง HOST=0.0.0.0 ถ้าต้องการให้เครื่องอื่นเข้าได้
+    if (!at.lasting) console.log('ข้อมูลเก็บชั่วคราว ร้านจะกลับเป็นข้อมูลตัวอย่างทุกครั้งที่เครื่องรีสตาร์ต');
     const srv = createApp(db, at).listen(at.port, at.host, () => console.log(at.open ? `ร้านเปิดแล้วที่พอร์ต ${at.port} ข้อมูลอยู่ที่ ${at.dir}` : `ร้านเปิดที่ http://localhost:${at.port}`));
     // โฮสต์สั่งปิดตอนอัปเดตร้าน ปิดฐานข้อมูลให้เรียบร้อยก่อนออก
     for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { srv.close(); srv.closeAllConnections(); db.close(); process.exit(0); });

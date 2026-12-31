@@ -1,0 +1,13 @@
+# หลังบ้าน: Render อ่านไฟล์นี้ตอนกด New > Blueprint
+services:
+  - type: web
+    name: phap-store
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    healthCheckPath: /healthz
+    envVars:
+      # Render ถามค่านี้ตอนสร้าง ยาวอย่างน้อย 12 ตัวอักษร ไม่เก็บใน GitHub
+      - key: ADMIN_PASSWORD
+        sync: false
