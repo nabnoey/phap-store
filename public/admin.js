@@ -13,12 +13,24 @@ const pops = $$('.pop, .dock__more');
 document.addEventListener('click', (e) => pops.forEach((d) => { if (d.open && !d.contains(e.target)) d.open = false; }));
 document.addEventListener('keydown', (e) => { const d = e.key === 'Escape' && pops.find((x) => x.open); if (d) { d.open = false; $('summary', d).focus(); } });
 
+// เมนูจุดสามจุด: ใกล้ขอบล่างให้กางขึ้น เลือกแล้วหุบเอง
+document.addEventListener('toggle', (e) => { const d = e.target; if (!d.matches?.('.rowmenu')) return; d.classList.remove('is-up'); const r = d.open && $('.rowmenu__list', d).getBoundingClientRect(), dock = $('.dock')?.offsetHeight || 0; if (r && r.bottom > innerHeight - dock - 8 && d.getBoundingClientRect().top > r.height + 80) d.classList.add('is-up'); }, true);
+$$('.rowmenu__list').forEach((l) => l.addEventListener('click', (e) => { if (e.target.closest('a, button')) setTimeout(() => { l.parentElement.open = false; }); }));
+// กดตรงไหนของแถวก็เข้ารายละเอียดได้ แต่ถ้าเมนูกางอยู่ การกดครั้งแรกแค่ปิดเมนู
+let menuOpen = false; document.addEventListener('pointerdown', () => { menuOpen = pops.some((d) => d.open); }, true);
+document.addEventListener('click', (e) => {
+  const tr = e.target.closest('.list--orders tbody tr'), on = tr && e.target.closest('a, button, input, label, summary, details'); if (!tr) return;
+  if (menuOpen && !e.target.closest('.rowmenu')) { if (on?.matches('a')) e.preventDefault(); return; }
+  if (on || getSelection().toString()) return; const to = $('.o-id a', tr).href; if (e.ctrlKey || e.metaKey) open(to, '_blank'); else location.href = to;
+});
+
 // เลือกหลายแถวแล้วทำทีเดียว
 $$('[data-bulk]').forEach((f) => {
-  const picks = $$('[data-pick]', f), all = $('[data-all]', f), bar = $('.bulk', f), count = $('[data-count]', f), idle = count.textContent;
+  const picks = $$('[data-pick]', f), all = $('[data-all]', f), bar = $('.bulk', f), many = $('[data-many]', f), count = $('[data-count]', f), idle = count.textContent;
   const sync = () => {
     const n = picks.filter((p) => p.checked).length;
-    bar.hidden = n === 0; count.textContent = n ? `เลือกไว้ ${nf.format(n)} รายการ` : idle;
+    count.textContent = n ? `เลือกไว้ ${nf.format(n)} รายการ` : idle; if (bar) bar.hidden = n === 0;
+    if (many) { $('summary', many).dataset.n = n || ''; $$('button', many).forEach((b) => { b.disabled = !n; }); }
     if (all) { all.checked = n > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length; }
   };
   let last = -1;

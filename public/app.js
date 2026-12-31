@@ -10,7 +10,7 @@ let gone; const toast = (el) => { $('.toast')?.remove(); clearTimeout(gone); el.
 const say = (text, bad) => toast(make('p', bad ? 'toast--plain toast--bad' : 'toast--plain', text));
 const added = (r) => {
   const box = make('div'), what = make('p', 'toast__what'), pic = make('img'), go = make('p', 'toast__go'), cart = make('a', 'btn btn--small', 'ดูตะกร้า'), pay = make('a', 'btn btn--small btn--primary', 'ชำระเงิน');
-  pic.src = r.image; pic.alt = ''; what.append(pic, make('b', '', 'ใส่ตะกร้าแล้ว'), make('span', '', `${r.name} ${r.kind}`)); cart.href = '/cart'; pay.href = '/checkout'; go.append(cart, pay); box.append(what); if (r.free) box.append(make('p', 'toast__free', r.free)); box.append(go); toast(box);
+  pic.src = r.image; pic.alt = ''; what.append(pic, make('b', '', 'ใส่ตะกร้าแล้ว'), make('span', '', `${r.name} ${r.kind}`)); cart.href = '/cart'; pay.href = '/checkout'; go.append(cart, pay); box.append(what); if (r.free) box.append(make('p', 'toast__free', r.free)); if (r.note) box.append(make('p', 'toast__note', r.note)); box.append(go); toast(box);
   $$('[data-cart-count]').forEach((b) => { b.textContent = r.count; b.hidden = !r.count; });
 };
 
@@ -71,9 +71,44 @@ document.addEventListener('click', async (e) => {
 
 // เปลี่ยนโค้ดแล้วโหลดหน้าใหม่ให้ยอดตรง ที่อยู่ที่พิมพ์ค้างไว้ในหน้าชำระเงินต้องไม่หาย
 const keepDraft = () => { const f = $('[data-checkout]'); if (f) try { sessionStorage.setItem('draft', JSON.stringify([...new FormData(f)].filter(([k]) => k !== '_csrf' && !k.startsWith('expect_')))); } catch { /* เก็บไม่ได้ก็พิมพ์ใหม่ */ } location.reload(); };
+// ---- ช่องที่รับเฉพาะตัวเลข: ตัวอักษร เครื่องหมาย และค่าติดลบพิมพ์ไม่ติด วางมาก็เหลือแต่ตัวเลข ----
+document.addEventListener('beforeinput', (e) => { if (e.target.matches?.('[data-digits]') && e.data && /[^0-9]/.test(e.data) && e.inputType === 'insertText') e.preventDefault(); });
+document.addEventListener('input', (e) => { const i = e.target; if (i.matches?.('[data-digits]') && /[^0-9]/.test(i.value)) i.value = i.value.replace(/[^0-9]/g, ''); if (i.matches?.('[data-count]')) { const b = $('[data-counted]', i.form); b.textContent = i.value.length; b.parentElement.toggleAttribute('data-over', i.value.length > i.maxLength); } });
+
+// ---- รีวิว: ดูรูปที่เลือกก่อนส่ง ย่อรูปในเครื่อง (ข้อมูลตำแหน่งในรูปหายไปด้วย) และบอกทันทีเมื่อไฟล์ใหญ่เกิน ----
+const shrink = async (file) => {
+  try { const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), cv = make('canvas'); cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k)); const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(bmp, 0, 0, cv.width, cv.height); const b = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.86)); return b ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file; } catch { return file; }
+};
+document.addEventListener('change', async (e) => {
+  const i = e.target; if (!i.matches('[data-files]')) return; const video = i.dataset.files === 'clip', max = Number(i.dataset.max), mb = Number(i.dataset.mb), list = $('[data-previews]', i.closest('.field')), go = $('[type=submit]', i.form); let files = [...i.files];
+  if (files.length > max) { say(`เลือกได้ ${max} รูป ใช้ ${max} รูปแรก`, true); files = files.slice(0, max); } if (video && files[0]?.size > mb * 1048576) { say(`วิดีโอใหญ่เกินไป ใช้ได้ไม่เกิน ${mb} MB`, true); files = []; }
+  go.disabled = true; try { if (!video) files = await Promise.all(files.map(shrink)); const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); i.files = dt.files; } finally { go.disabled = false; }
+  $$('img, video', list).forEach((x) => { x.onerror = null; URL.revokeObjectURL(x.src); }); list.replaceChildren(...files.map((f) => { const li = make('li'), x = make(video ? 'video' : 'img'); x.src = URL.createObjectURL(f); if (video) { x.muted = true; x.controls = true; x.playsInline = true; x.onerror = () => { i.value = ''; li.remove(); say('เปิดวิดีโอนี้ไม่ได้ ลองบันทึกเป็น MP4 แล้วเลือกใหม่', true); }; } else x.alt = f.name; li.append(x); return li; }));
+});
+// กดดาวหรือไซซ์ที่เลือกไว้ซ้ำ = ไม่เลือก
+const clearable = (root) => $$('[data-clearable]', root).forEach((f) => { let was = $(':checked', f); f.addEventListener('click', (e) => { if (!e.target.matches('input')) return; if (was === e.target) { e.target.checked = false; was = null; } else was = e.target; }); }); clearable(document);
+// แก้รีวิวจากหน้าบัญชี: หยิบหน้าต่างแก้ไขของสินค้านั้นมาเปิดตรงนี้เลย
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-fix]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault();
+  try { const r = await fetch(new URL(a.href).pathname), d = r.ok && $('#fix', new DOMParser().parseFromString(await r.text(), 'text/html')), was = $('#fix'); if (!d) throw new Error(r.status); if (was) was.replaceWith(d); else document.body.append(d); clearable(d); open(d); } catch { location.href = a.href; }
+});
+// ปุ่มย้อนกลับ: กลับไปตำแหน่งเดิมที่เลื่อนไว้ ถ้าประวัติพากลับไม่ได้ก็ไปตามลิงก์
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-back]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || history.length < 2) return; e.preventDefault(); const here = location.pathname; history.back(); setTimeout(() => { if (location.pathname === here) location.href = a.href; }, 500); });
+document.addEventListener('submit', async (e) => {
+  const f = e.target; if (!f.matches('[data-review]')) return; e.preventDefault(); const go = $('[type=submit]', f), text = go.textContent, bad = $('[data-review-error]', f); if (go.disabled) return; go.disabled = true; go.textContent = 'กำลังส่ง'; bad.hidden = true;
+  const fail = (t) => { bad.textContent = t; bad.hidden = false; bad.scrollIntoView({ block: 'center' }); go.disabled = false; go.textContent = text; };
+  try { const r = await fetch(f.action, { method: 'POST', body: new FormData(f), headers: { accept: 'application/json' } }); if (r.ok) { if ($('#reviews')) location.hash = 'reviews'; return location.reload(); } fail(r.status === 413 ? 'ไฟล์รวมกันใหญ่เกินไป ลดจำนวนรูปหรือใช้คลิปที่สั้นลง' : r.status === 422 ? (await r.json()).error : 'ส่งรีวิวไม่ได้ โหลดหน้าใหม่แล้วลองอีกครั้ง'); } catch { fail('ส่งไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองอีกครั้ง'); }
+});
+// กดรูปหรือวิดีโอในรีวิวแล้วเปิดดูใหญ่
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-shot]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault();
+  let d = $('#shot'); if (!d) { d = make('dialog', 'shot'); d.id = 'shot'; d.addEventListener('close', () => d.replaceChildren()); d.addEventListener('click', (x) => { if (x.target === d) d.close(); }); document.body.append(d); }
+  const v = a.dataset.shot === 'video', x = make('button', 'sheet__x', '×'), el = make(v ? 'video' : 'img'); x.type = 'button'; x.dataset.close = ''; x.setAttribute('aria-label', 'ปิด'); el.src = a.href; if (v) { el.controls = true; el.autoplay = true; el.playsInline = true; el.onerror = () => el.replaceWith(make('p', 'shot__bad', 'เบราว์เซอร์นี้เปิดวิดีโอนี้ไม่ได้')); } else el.alt = a.getAttribute('aria-label'); d.setAttribute('aria-label', a.getAttribute('aria-label')); d.replaceChildren(x, el); open(d);
+});
+
 // ---- ส่งฟอร์มเบื้องหลัง: ใส่ตะกร้าและหัวใจ ----
 document.addEventListener('submit', async (e) => {
-  const f = e.target; if (f.method !== 'post') return;
+  const f = e.target; if (f.method !== 'post' || f.matches('[data-review]')) return;
   if (f.matches('[data-fit]') && !sized(f)) return e.preventDefault();
   if (f.matches('[data-buy], [data-like], [data-fit], [data-keep], [data-coupon]')) {
     e.preventDefault(); if (f.dataset.sent) return; f.dataset.sent = '1';
@@ -92,13 +127,15 @@ addEventListener('pageshow', () => $$('form[data-sent]').forEach((f) => delete f
 
 // ---- รายการสินค้า: กดตัวกรองแล้วผลเปลี่ยนทันที ปุ่มย้อนกลับของเบราว์เซอร์พาไปตัวกรองก่อนหน้า ----
 $$('[data-list]').forEach((box) => {
-  let run;
+  const range = $('[data-range]', box), key = () => (range ? `${range.elements.min.value}|${range.elements.max.value}` : ''); let run, was = key();
   const load = async (url, push = true) => {
+    const typed = key();
     run?.abort(); const mine = run = new AbortController(), at = new URL(url, location.href);
     try {
       const r = await fetch(at.pathname + at.search, { signal: mine.signal }); if (!r.ok) throw new Error(r.status);
       const doc = new DOMParser().parseFromString(await r.text(), 'text/html'), next = $('[data-list]', doc); if (mine !== run) return;
       $$('[data-live]', box).forEach((el) => { const n = $(`[data-live="${el.dataset.live}"]`, next); if (n) el.innerHTML = n.innerHTML; });
+      if (range && key() === typed) { for (const n of ['min', 'max']) range.elements[n].value = $(`#${n}`, next)?.value || ''; was = key(); } // กำลังพิมพ์เลขใหม่อยู่ ไม่เขียนทับ
       document.title = doc.title; if (push) history.pushState({ list: true }, '', at.pathname + at.search);
     } catch (e) { if (e.name !== 'AbortError') location.href = url; }
   };
@@ -106,7 +143,9 @@ $$('[data-list]').forEach((box) => {
     const a = e.target.closest('a[href]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.closest('.card, .outfit, .crumbs, .empty, .rounds') || a.matches('[data-open], [data-shut]')) return;
     if (a.closest('[data-live], [data-clear]')) { e.preventDefault(); load(a.href); if (a.closest('.pager')) box.scrollIntoView(); }
   });
-  box.addEventListener('submit', (e) => { const f = e.target.closest('[data-range]'); if (!f) return; e.preventDefault(); const u = new URLSearchParams([...new FormData(f)].filter(([, v]) => v !== '')); load(`/shop${u.size ? `?${u}` : ''}`); });
+  box.addEventListener('submit', (e) => { const f = e.target.closest('[data-range]'); if (!f) return; e.preventDefault(); const u = new URLSearchParams([...new FormData(f)].filter(([, v]) => v !== '')), to = `/shop${u.size ? `?${u}` : ''}`; if (key() === was) return; was = key(); load(to); });
+  // พิมพ์เสร็จแล้วกด Enter หรือแตะที่อื่น คีย์แพดตัวเลขของ iPhone ไม่มีปุ่ม Enter
+  range?.addEventListener('focusout', (e) => { if (!range.contains(e.relatedTarget) && key() !== was) range.requestSubmit(); }); // ข้ามจากช่องต่ำสุดไปช่องสูงสุดยังไม่กรอง
   addEventListener('popstate', () => { if (!location.hash) load(location.href, false); });
 });
 

@@ -1,4 +1,5 @@
 // เปิดร้านทั้งร้านบนฐานข้อมูลในหน่วยความจำ แล้วคุยกันผ่าน HTTP จริง แต่ละไฟล์ทดสอบมีร้านของตัวเอง จึงรันพร้อมกันได้
+import { moveOrder } from '../lib/store.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before } from 'node:test';
@@ -14,7 +15,7 @@ const guest = { email: 'guest@example.com', ...addr, ship: 'standard' };
 
 export function shop() {
   const x = { db: null }; let srv, base;
-  before(async () => { x.db = openDb(':memory:'); await seed(x.db); srv = createApp(x.db); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${srv.address().port}`; });
+  before(async () => { x.db = openDb(':memory:'); await seed(x.db); srv = createApp(x.db); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); base = x.base = `http://127.0.0.1:${srv.address().port}`; });
   after(() => { srv.closeAllConnections(); srv.close(); });
   // เบราว์เซอร์จำลองหนึ่งเครื่อง: จำคุกกี้และรหัส CSRF จากหน้าล่าสุด
   x.client = () => {
@@ -46,7 +47,7 @@ export function shop() {
   x.stock = (id) => x.db.get('SELECT stock FROM variants WHERE id = ?', id).stock;
   x.count = (sql, ...a) => x.db.get(`SELECT COUNT(*) n FROM ${sql}`, ...a).n;
   // พาออเดอร์เดินไปจนถึงมือลูกค้า
-  x.deliver = async (a, n) => { await a.get(`/admin/orders/${n}`); await a.done(`/admin/orders/${n}/status`, { to: 'shipped', tracking: 'TH1234' }); await a.done(`/admin/orders/${n}/status`, { to: 'delivered' }); };
+  x.deliver = async (a, n) => { await a.get(`/admin/orders/${n}`); await a.done(`/admin/orders/${n}/status`, { to: 'shipped', tracking: 'TH1234' }); moveOrder(x.db, x.order(n).id, 'delivered', { note: 'ลูกค้ายืนยันรับสินค้า' }); };
   return x;
 }
 // สต็อกต้องเท่ากับผลรวมของประวัติเสมอ ไม่ว่าจะผ่านอะไรมา

@@ -2,7 +2,7 @@
 import { html, raw, num, baht } from '../lib/html.js';
 import { ROLES } from '../lib/staff.js';
 import { STATUS, PAYMENT } from '../lib/store.js';
-import { work } from '../lib/work.js';
+import { isLate, work } from '../lib/work.js';
 import { csrf, flashBar, img, leaveButton, leaveSheet } from './layout.js';
 import { icon } from './icons.js';
 
@@ -36,6 +36,8 @@ export const tabs = (label, list) => html`<nav class="tabs" aria-label="${label}
 export const tag = (tone, text) => html`<span class="tag tag--${tone}">${text}</span>`;
 const TONE = { pending: 'butter', review: 'pink', processing: 'sky', shipped: 'moss', delivered: 'plain', cancelled: 'clay' };
 export const badge = (s) => tag(TONE[s], STATUS[s]);
+// ป้ายสถานะมีป้ายเดียวเสมอ เรื่องที่ด่วนกว่าขึ้นแทน: เลยกำหนดส่งมาก่อนกำลังเตรียมของ
+export const stateBadge = (db, o) => (isLate(db, o) ? tag('late', 'เลยกำหนดส่ง') : badge(o.status));
 export const payBadge = (p) => tag({ unpaid: 'butter', paid: 'moss', partial: 'clay', refunded: 'clay' }[p], PAYMENT[p]);
 export const thumb = (image, cls = '') => (image ? html`<img class="thumb ${cls}" src="${img(image, 330)}" alt="" loading="lazy" width="48" height="60">` : html`<span class="thumb thumb--none ${cls}">${icon('image')}</span>`);
 export const pics = (items, max = 3) => html`<span class="pics">${items.slice(0, max).map((i) => thumb(i.image))}${items.length > max ? html`<span class="pics__more">+${num(items.length - max)}</span>` : ''}</span>`;

@@ -1,8 +1,8 @@
 // งานวันนี้: สิ่งที่รอร้านลงมือมาก่อนเสมอ ตัวเลขยอดขายอยู่ถัดลงไป และช่องค้นหารวม
 import { html, num, baht, date } from '../../lib/html.js';
 import { dayStart, ago, like, DAY } from '../../lib/input.js';
-import { work, sales, daily, best } from '../../lib/work.js';
-import { show, head, badge, pics, thumb, empty, delta, mail } from '../../views/admin.js';
+import { READY, work, sales, daily, best } from '../../lib/work.js';
+import { show, head, stateBadge, pics, thumb, empty, delta, mail } from '../../views/admin.js';
 import { icon } from '../../views/icons.js';
 import { columns, bars } from '../../views/chart.js';
 import { dealItems, dealSales, left } from './deals.js';
@@ -36,9 +36,9 @@ export default function ({ get }, db) {
       const now = Date.now(), d = db.get('SELECT * FROM deals WHERE ends_at > ? ORDER BY starts_at > ?, ends_at LIMIT 1', now, now), live = d && d.starts_at <= now, s = live && dealSales(db, d);
       sale = html`<section class="card ${live ? 'card--live' : ''}"><div class="card__head"><h2>${d ? d.name : 'แฟลชเซล'}</h2><a href="/admin/deals">${d ? 'ดูทั้งหมด' : 'แฟลชเซลที่ผ่านมา'}</a></div>${d ? html`<div class="dealist__mid"><p>${pics(dealItems(db, d.id), 6)}<span>${live ? html`เหลือเวลา <b>${left(d.ends_at - now)}</b>` : html`เริ่มในอีก <b>${left(d.starts_at - now)}</b>`} ลด ${num(d.percent)}%</span></p>${live ? html`<dl class="stats stats--tight"><div class="stat"><dt>ขายได้</dt><dd>${num(s.qty)} ชิ้น</dd></div><div class="stat"><dt>ยอดขาย</dt><dd>${baht(s.total)}</dd></div></dl>` : ''}</div>` : html`<p>ตอนนี้ไม่มีแฟลชเซล หน้าแรกจะโชว์ของลดราคาแทน</p><p><a class="btn btn--small" href="/admin/deals/new">${icon('plus')}จัดแฟลชเซล</a></p>`}</section>`;
     }
-    const last = db.all('SELECT * FROM orders ORDER BY created_at DESC LIMIT 6'), items = Map.groupBy(db.all(`SELECT order_id, image, qty FROM order_items WHERE order_id IN (${last.map((o) => o.id).join(',') || 0})`), (i) => i.order_id);
+    const last = db.all(`SELECT o.*, ${READY} ready FROM orders o ORDER BY created_at DESC LIMIT 6`), items = Map.groupBy(db.all(`SELECT order_id, image, qty FROM order_items WHERE order_id IN (${last.map((o) => o.id).join(',') || 0})`), (i) => i.order_id);
     show(c, 'งานวันนี้', html`${head('งานวันนี้', { note: dayName.format(new Date()), actions: c.can('money') ? html`<a class="btn btn--primary" href="/admin/orders/new">${icon('plus')}เปิดออเดอร์เอง</a>` : '' })}${board}${sale}${money}
-<section class="card"><div class="card__head"><h2>ออเดอร์ล่าสุด</h2><a href="/admin/orders">ดูทั้งหมด</a></div>${last.length ? html`<ul class="mini mini--orders">${last.map((o) => html`<li>${pics(items.get(o.id) || [], 2)}<span class="mini__what"><a href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${o.name} ${ago(o.created_at)}</span></span>${badge(o.status)}<b class="num">${baht(o.total)}</b></li>`)}</ul>` : html`<p>ยังไม่มีออเดอร์</p>`}</section>`);
+<section class="card"><div class="card__head"><h2>ออเดอร์ล่าสุด</h2><a href="/admin/orders">ดูทั้งหมด</a></div>${last.length ? html`<ul class="mini mini--orders">${last.map((o) => html`<li>${pics(items.get(o.id) || [], 2)}<span class="mini__what"><a href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${o.name} ${ago(o.created_at)}</span></span>${stateBadge(db, o)}<b class="num">${baht(o.total)}</b></li>`)}</ul>` : html`<p>ยังไม่มีออเดอร์</p>`}</section>`);
   });
 
   // ค้นครั้งเดียวได้ทั้งออเดอร์ ลูกค้า และสินค้า พิมพ์เลขออเดอร์เต็มแล้วไปหน้านั้นเลย
@@ -47,11 +47,11 @@ export default function ({ get }, db) {
     const hit = q && db.get('SELECT number FROM orders WHERE number = ? COLLATE NOCASE OR (tracking = ? COLLATE NOCASE AND tracking <> \'\')', q, q);
     if (hit) return c.redirect(`/admin/orders/${hit.number}`);
     const digits = q.replace(/[\s-]/g, ''), tel = /^\d{4,}$/.test(digits) ? digits : '';
-    const os = q ? db.all("SELECT * FROM orders WHERE number LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR (? <> '' AND REPLACE(phone, '-', '') LIKE ? || '%') ORDER BY created_at DESC LIMIT 8", L, L, L, tel, tel) : [];
+    const os = q ? db.all(`SELECT o.*, ${READY} ready FROM orders o WHERE number LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR (? <> '' AND REPLACE(phone, '-', '') LIKE ? || '%') ORDER BY created_at DESC LIMIT 8`, L, L, L, tel, tel) : [];
     const people = q && c.can('customers') ? db.all("SELECT LOWER(email) email, MAX(name) name, COUNT(*) n FROM orders WHERE name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' GROUP BY LOWER(email) ORDER BY n DESC LIMIT 6", L, L) : [];
     const ps = q ? db.all("SELECT p.*, (SELECT COALESCE(SUM(stock), 0) FROM variants v WHERE v.product_id = p.id) stock FROM products p WHERE p.name LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM variants v WHERE v.product_id = p.id AND (v.sku LIKE ? ESCAPE '\\' OR v.color LIKE ? ESCAPE '\\')) ORDER BY p.active DESC, p.name LIMIT 8", L, L, L) : [];
     const part = (title, rows, all) => (rows.length ? html`<section class="card"><div class="card__head"><h2>${title}</h2>${all ? html`<a href="${all}">ดูทั้งหมด</a>` : ''}</div><ul class="mini">${rows}</ul></section>` : '');
-    show(c, 'ค้นหา', html`${head(q ? `ผลค้นหา “${q}”` : 'ค้นหาทั้งร้าน')}${os.length + people.length + ps.length ? html`${part('ออเดอร์', os.map((o) => html`<li><span class="mini__what"><a href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${o.name} ${date(o.created_at)}</span></span>${badge(o.status)}<b class="num">${baht(o.total)}</b></li>`), `/admin/orders?q=${encodeURIComponent(q)}`)}
+    show(c, 'ค้นหา', html`${head(q ? `ผลค้นหา “${q}”` : 'ค้นหาทั้งร้าน')}${os.length + people.length + ps.length ? html`${part('ออเดอร์', os.map((o) => html`<li><span class="mini__what"><a href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${o.name} ${date(o.created_at)}</span></span>${stateBadge(db, o)}<b class="num">${baht(o.total)}</b></li>`), `/admin/orders?q=${encodeURIComponent(q)}`)}
 ${part('ลูกค้า', people.map((p) => html`<li><span class="mini__what"><a href="/admin/customers/view?email=${encodeURIComponent(p.email)}">${p.name}</a><span class="muted">${mail(p.email)}</span></span><span>${num(p.n)} ออเดอร์</span></li>`))}
 ${part('สินค้า', ps.map((p) => html`<li>${thumb(p.image)}<span class="mini__what"><a href="${c.can('products') ? `/admin/products/${p.id}` : `/admin/stock?product=${p.id}`}">${p.name}</a><span class="muted">${p.active ? 'ขายอยู่' : 'ซ่อนอยู่'}</span></span><span>เหลือ ${num(p.stock)}</span><b class="num">${baht(p.price)}</b></li>`))}` : html`<section class="card">${q ? empty('search', 'ไม่พบสิ่งที่ค้นหา', 'ลองพิมพ์ให้สั้นลง หรือใช้เลขออเดอร์ เบอร์โทร หรือ SKU') : empty('search', 'พิมพ์สิ่งที่อยากหา', 'เลขออเดอร์ เลขพัสดุ ชื่อลูกค้า เบอร์โทร ชื่อสินค้า หรือ SKU')}</section>`}`);
   });

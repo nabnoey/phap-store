@@ -1,11 +1,12 @@
 // ลูกค้านับจากอีเมล จึงรวมคนที่สั่งโดยไม่ได้สมัครสมาชิกด้วย
+import { READY } from '../../lib/work.js';
 import { html, num, baht, date } from '../../lib/html.js';
 import { HttpError } from '../../lib/http.js';
 import { sendCsv } from '../../lib/csv.js';
 import { ask, oneOf, like, pageAt, linker, ago, DAY } from '../../lib/input.js';
 import { NET, PAID } from '../../lib/store.js';
 import { csrf, pager } from '../../views/layout.js';
-import { show, head, tabs, tag, badge, empty, select, stat, area, mail } from '../../views/admin.js';
+import { show, head, tabs, tag, stateBadge, empty, select, stat, area, mail } from '../../views/admin.js';
 import { icon } from '../../views/icons.js';
 
 const QUIET = 45, SHOW = { '': ['ทั้งหมด', '1'], again: ['ซื้อซ้ำ', 'n >= 2'], once: ['ซื้อครั้งเดียว', 'n = 1'], quiet: [`ไม่ซื้อเกิน ${QUIET} วัน`, `n >= 1 AND last < ${'?'}`], none: ['สมัครแล้วยังไม่ซื้อ', 'n = 0'] };
@@ -36,12 +37,12 @@ ${ps.length ? html`<table class="list list--people"><thead><tr><th>ลูกค�
 
   const find = (email) => { const p = email && db.get(`SELECT * FROM ${PEOPLE} WHERE email = ?`, email.toLowerCase()); if (!p) throw new HttpError(404, 'ไม่พบลูกค้าคนนี้'); return p; };
   get('customers', '/admin/customers/view', (c) => {
-    const p = find(ask(c, 'email', 200)), os = db.all('SELECT * FROM orders WHERE LOWER(email) = ? ORDER BY created_at DESC LIMIT 50', p.email), note = db.get('SELECT note FROM customer_notes WHERE email = ?', p.email)?.note || '';
+    const p = find(ask(c, 'email', 200)), os = db.all(`SELECT o.*, ${READY} ready FROM orders o WHERE LOWER(email) = ? ORDER BY created_at DESC LIMIT 50`, p.email), note = db.get('SELECT note FROM customer_notes WHERE email = ?', p.email)?.note || '';
     const places = [...new Map(os.map((o) => [`${o.line}|${o.postcode}`, o])).values()].slice(0, 3), rs = p.user_id ? db.all('SELECT r.*, p.name product, p.slug FROM reviews r JOIN products p ON p.id = r.product_id WHERE r.user_id = ? ORDER BY r.created_at DESC LIMIT 5', p.user_id) : [];
     show(c, p.name, html`${head(p.name, { back: ['/admin/customers', 'ลูกค้าทั้งหมด'], after: p.user_id ? tag('moss', 'สมาชิก') : tag('plain', 'ไม่ได้สมัครสมาชิก') })}
 <section class="card"><dl class="stats">${stat('ออเดอร์', num(p.n))}${stat('ยอดซื้อรวม', baht(p.spent))}${stat('เฉลี่ยต่อออเดอร์', baht(p.n ? Math.round(p.spent / p.n) : 0))}${stat('ซื้อล่าสุด', p.last ? ago(p.last) : 'ยังไม่เคย')}</dl></section>
-<div class="split split--order"><div class="stack"><section class="card"><h2>ออเดอร์</h2>${os.length ? html`<ul class="mini">${os.map((o) => html`<li><span class="mini__what"><a href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${date(o.created_at)}</span></span>${badge(o.status)}<b class="num">${baht(o.total - o.refunded)}</b></li>`)}</ul>` : html`<p>ยังไม่เคยสั่งซื้อ</p>`}</section>
-${rs.length ? html`<section class="card"><h2>รีวิวที่เขียน</h2><ul class="mini">${rs.map((r) => html`<li><span class="mini__what"><a href="/p/${r.slug}#reviews">${r.product}</a><span class="muted">${r.body}</span></span><b>${num(r.rating)} เต็ม 5</b></li>`)}</ul></section>` : ''}</div>
+<div class="split split--order"><div class="stack"><section class="card"><h2>ออเดอร์</h2>${os.length ? html`<ul class="mini">${os.map((o) => html`<li><span class="mini__what"><a href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${date(o.created_at)}</span></span>${stateBadge(db, o)}<b class="num">${baht(o.total - o.refunded)}</b></li>`)}</ul>` : html`<p>ยังไม่เคยสั่งซื้อ</p>`}</section>
+${rs.length ? html`<section class="card"><h2>รีวิวที่เขียน</h2><ul class="mini">${rs.map((r) => html`<li><span class="mini__what"><a href="/p/${r.slug}#reviews">${r.product}</a><span class="muted">${r.body || 'ส่งดาวหรือรูปอย่างเดียว'}</span></span><b>${r.rating ? `${num(r.rating)} เต็ม 5` : 'ไม่ได้ให้ดาว'}</b></li>`)}</ul></section>` : ''}</div>
 <div class="stack"><section class="card"><h2>ติดต่อ</h2><p>${mail(p.email)}<br>${p.phone || 'ไม่มีเบอร์โทร'}</p>${places.map((o) => html`<address>${o.line} ${o.district} ${o.province} ${o.postcode}</address>`)}</section>
 <section class="card"><h2>จดเกี่ยวกับลูกค้าคนนี้</h2><form class="act" method="post" action="/admin/customers/note">${csrf(c)}<input type="hidden" name="email" value="${p.email}">${area('note', 'ลูกค้าไม่เห็นข้อความนี้', { value: note, max: 1000, id: 'cnote' })}<button class="btn" type="submit">บันทึก</button></form></section></div></div>`);
   });

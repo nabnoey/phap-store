@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { openDb } from './lib/db.js';
 import { createRouter, parseCookies, readForm, HttpError } from './lib/http.js';
 import { createSession, findSession, cleanup } from './lib/auth.js';
-import { cartCount, expirePending, ShopError } from './lib/store.js';
+import { cartCount, closeShipped, expirePending, ShopError } from './lib/store.js';
 import { cfg } from './lib/settings.js';
 import { allowed, roleOf } from './lib/staff.js';
+import { HostError, hosting, ipOf, lockDemoAccounts } from './lib/host.js';
 import { page } from './views/layout.js';
 import { adminOpts } from './views/admin.js';
 import { html } from './lib/html.js';
@@ -21,19 +22,20 @@ import admin from './routes/admin.js';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
 const HEADERS = {
-  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin',
 };
+const REVIEW_LIMIT = 40 * 1024 * 1024, CHUNK = 2 * 1024 * 1024;
 const same = (a, b) => { const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b ?? '')); return x.length === y.length && timingSafeEqual(x, y); };
 
-export function createApp(db, { secure = false } = {}) {
+export function createApp(db, { secure = false, ipHeader = '' } = {}) {
   const router = createRouter();
   for (const register of [shop, checkout, account, admin]) register(router, db);
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
-    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: req.socket.remoteAddress, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
+    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeader), user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       if (res.headersSent) return;
       res.writeHead(status, { 'content-type': type, ...extra });
@@ -59,7 +61,15 @@ export function createApp(db, { secure = false } = {}) {
       c.render({ title, ...(back ? adminOpts : {}) }, html`<div class="container notice"><h1 class="page-head">${title}</h1><p class="lead">${message}</p><p><a class="btn" href="${back ? '/admin' : '/shop'}">${back ? 'กลับไปงานวันนี้' : 'ดูสินค้าทั้งหมด'}</a></p></div>`, status);
     };
 
+    // วิดีโอส่งทีละช่วงตามที่เบราว์เซอร์ขอ กดข้ามไปกลางคลิปได้ และไม่ต้องอ่านทั้งไฟล์เข้าหน่วยความจำ
+    const sendClip = (id, { mime, size }) => {
+      const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || ''), head = { 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=31536000, immutable' }, from = r ? (r[1] ? Number(r[1]) : Math.max(0, size - Number(r[2] || 0))) : 0, to = Math.min(size - 1, r?.[1] && r[2] ? Number(r[2]) : size - 1, r ? from + CHUNK - 1 : size - 1);
+      if (from > to) return send(416, '', 'text/plain', { 'content-range': `bytes */${size}` });
+      const data = Buffer.from(db.get('SELECT substr(data, ?, ?) part FROM media WHERE id = ?', from + 1, to - from + 1, id).part);
+      return send(r ? 206 : 200, data, mime, { ...head, 'content-length': data.length, ...(r ? { 'content-range': `bytes ${from}-${to}/${size}` } : {}) });
+    };
     try {
+      if (c.path === '/healthz') return send(200, 'ok', 'text/plain', { 'cache-control': 'no-store' }); // โฮสต์ใช้ถามว่าร้านเปิดอยู่ไหม
       if (/^\/assets\/[\w.-]+$/.test(c.path)) {
         const file = path.join(root, 'public', path.basename(c.path)), type = TYPES[path.extname(file)];
         if (type && fs.existsSync(file)) return send(200, fs.readFileSync(file), type, { 'cache-control': 'no-cache' });
@@ -67,7 +77,8 @@ export function createApp(db, { secure = false } = {}) {
       }
       // รูปที่อัปโหลดจากหลังร้าน ชื่อไฟล์มาจากเนื้อรูป จึงให้เบราว์เซอร์จำไว้ได้ยาว
       if (/^\/media\/[0-9a-f]{32}$/.test(c.path)) {
-        const m = db.get('SELECT mime, data FROM media WHERE id = ?', c.path.slice(7));
+        const id = c.path.slice(7), clip = db.get("SELECT mime, LENGTH(data) size FROM media WHERE id = ? AND mime LIKE 'video/%'", id); if (clip) return sendClip(id, clip);
+        const m = db.get('SELECT mime, data FROM media WHERE id = ?', id);
         return m ? send(200, Buffer.from(m.data), m.mime, { 'cache-control': 'public, max-age=31536000, immutable' }) : send(404, 'not found', 'text/plain');
       }
       const token = parseCookies(req.headers.cookie).sid;
@@ -80,7 +91,7 @@ export function createApp(db, { secure = false } = {}) {
       if (!m) return fail(404, 'ไม่พบหน้านี้', 'ลิงก์อาจเปลี่ยนไป หรือสินค้าไม่ได้ขายแล้ว');
       c.params = m.params;
       if (req.method === 'POST') {
-        c.form = await readForm(req);
+        c.form = await readForm(req, c.user && /^\/p\/[^/]+\/review$/.test(c.path) ? REVIEW_LIMIT : undefined); // รีวิวมีวิดีโอ จึงรับไฟล์ใหญ่กว่าฟอร์มอื่น เฉพาะสมาชิก
         if (!same(c.form.get('_csrf'), c.session.csrf)) throw new HttpError(403, 'หน้านี้เปิดค้างไว้นานเกินไป กลับไปโหลดหน้าใหม่แล้วลองอีกครั้ง');
         c.f = (k, max = 300) => { const v = c.form.get(k); return typeof v === 'string' ? v.trim().slice(0, max) : ''; };
       }
@@ -96,11 +107,15 @@ export function createApp(db, { secure = false } = {}) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const db = openDb(path.join(root, 'data', 'shop.db'));
-  if (!db.get('SELECT COUNT(*) n FROM products').n) await seed(db);
-  cleanup(db); expirePending(db);
-  setInterval(() => { try { cleanup(db); expirePending(db); } catch (e) { console.error(e); } }, 10 * 6e4).unref();
-  const port = Number(process.env.PORT) || 3000;
-  // เปิดเฉพาะในเครื่อง ตั้ง HOST=0.0.0.0 ถ้าต้องการให้เครื่องอื่นเข้าได้
-  createApp(db, { secure: process.env.SECURE_COOKIE === '1' }).listen(port, process.env.HOST || '127.0.0.1', () => console.log(`ร้านเปิดที่ http://localhost:${port}`));
+  try {
+    const at = hosting(process.env, root), db = openDb(path.join(at.dir, 'shop.db'));
+    if (!db.get('SELECT COUNT(*) n FROM products').n) await seed(db);
+    if (at.open) await lockDemoAccounts(db, JSON.parse(fs.readFileSync(path.join(root, 'demo-accounts.json'), 'utf8')), process.env.ADMIN_PASSWORD);
+    const chores = () => { cleanup(db); expirePending(db); closeShipped(db); }; chores();
+    setInterval(() => { try { chores(); } catch (e) { console.error(e); } }, 10 * 6e4).unref();
+    // เปิดเฉพาะในเครื่อง ตั้ง HOST=0.0.0.0 ถ้าต้องการให้เครื่องอื่นเข้าได้
+    const srv = createApp(db, at).listen(at.port, at.host, () => console.log(at.open ? `ร้านเปิดแล้วที่พอร์ต ${at.port} ข้อมูลอยู่ที่ ${at.dir}` : `ร้านเปิดที่ http://localhost:${at.port}`));
+    // โฮสต์สั่งปิดตอนอัปเดตร้าน ปิดฐานข้อมูลให้เรียบร้อยก่อนออก
+    for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { srv.close(); srv.closeAllConnections(); db.close(); process.exit(0); });
+  } catch (e) { if (!(e instanceof HostError)) throw e; console.error(e.message); process.exit(1); }
 }

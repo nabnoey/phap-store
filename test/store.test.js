@@ -107,6 +107,12 @@ test('ออเดอร์ค้างชำระถูกยกเลิก�
   saveSettings(db, { pay_hours: 2 }); assert.equal(S.expirePending(db, Date.now() + 3 * 36e5), 1); assert.equal(stock(), 5);
 });
 
+test('ลูกค้าไม่กดรับของ: ครบ 7 วันหลังจัดส่งระบบปิดให้ และไม่ยุ่งกับออเดอร์ที่ยังไม่ส่ง', () => {
+  const H = 36e5, now = Date.now(); add(1); const o = place({ method: 'cod' }), row = () => order(o.id); if (row().status === 'pending') S.moveOrder(db, o.id, 'processing'); assert.equal(S.closeShipped(db, now + 90 * 24 * H), 0, 'ยังไม่ส่งไม่ปิด');
+  S.moveOrder(db, o.id, 'shipped', { tracking: 'T' }); const left = stock(); assert.equal(S.closeShipped(db, now + 167 * H), 0, 'ยังไม่ครบ 7 วัน'); assert.equal(row().status, 'shipped'); assert.ok(Math.abs(S.closesAt(db, o.id) - now - 168 * H) < 6e4);
+  assert.equal(S.closeShipped(db, now + 169 * H), 1); assert.deepEqual([row().status, row().payment, stock()], ['delivered', 'paid', left]); assert.match(db.get("SELECT note FROM order_events WHERE order_id = ? AND status = 'delivered'", o.id).note, /อัตโนมัติ/); assert.equal(S.closeShipped(db, now + 999 * H), 0, 'ไม่ปิดซ้ำ'); assert.ok(S.canAskReturn(db, row()), 'ปิดเองแล้วยังขอคืนได้');
+});
+
 // ออเดอร์ 4 ชิ้น ลดทั้งบิล 10% ลูกค้าได้รับของแล้ว
 const bought = () => { db.run('UPDATE variants SET stock = 9'); add(4); db.run("UPDATE carts SET coupon = 'TEN'"); const o = place(); S.moveOrder(db, o.id, 'processing'); S.moveOrder(db, o.id, 'shipped', { tracking: 'T' }); S.moveOrder(db, o.id, 'delivered'); return [order(o.id), db.get('SELECT id FROM order_items WHERE order_id = ?', o.id).id]; };
 test('คืนสินค้า: ขอ รับ ปิด คืนเงินตามสัดส่วนส่วนลด และคืนเข้าสต็อกเฉพาะที่สภาพดี', () => {
@@ -176,11 +182,13 @@ test('ฐานข้อมูลรุ่นแรก: เปิดด้วย
       CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO settings VALUES ('look','old,older,nope'), ('look_title','ชุดของร้านเดิม');
       INSERT INTO products (slug,name,category_id,price,created_at) VALUES ('old','เสื้อเก่า',1,300,1000); INSERT INTO products (slug,name,category_id,price,created_at) VALUES ('older','กระโปรงเก่า',1,250,1000); INSERT INTO variants (product_id,size,color,sku,stock) VALUES (1,'M','ขาว','OLD',7); INSERT INTO variants (product_id,size,color,sku,stock) VALUES (2,'M','ดำ','OLD2',4);
       INSERT INTO orders (number,email,status,method,payment,subtotal,discount,shipping,total,ship_method,name,phone,line,district,province,postcode,created_at) VALUES ('PHOLD1','a@example.com','cancelled','card','refunded',300,0,45,345,'standard','ก','0','ข','ค','ง','50000',2000), ('PHOLD2','a@example.com','processing','card','paid',300,0,45,345,'standard','ก','0','ข','ค','ง','50000',3000);
-      INSERT INTO order_items (order_id,product_id,variant_id,name,size,color,image,price,qty) VALUES (1,1,1,'เสื้อเก่า','M','ขาว','',300,1), (2,1,1,'เสื้อเก่า','M','ขาว','',300,1);`); old.close();
+      INSERT INTO order_items (order_id,product_id,variant_id,name,size,color,image,price,qty) VALUES (1,1,1,'เสื้อเก่า','M','ขาว','',300,1), (2,1,1,'เสื้อเก่า','M','ขาว','',300,1);
+      INSERT INTO reviews (product_id,user_id,rating,body,hidden,created_at) VALUES (1,1,4,'รีวิวเก่า',1,5000);`); old.close();
     for (let i = 0; i < 2; i += 1) {
       const now = openDb(file); assert.equal(now.get("SELECT refunded r FROM orders WHERE number = 'PHOLD1'").r, 345); assert.equal(now.get("SELECT refunded r FROM orders WHERE number = 'PHOLD2'").r, 0); assert.equal(now.get('SELECT cost FROM products').cost, null); assert.equal(now.get('SELECT channel FROM orders').channel, 'web');
       assert.deepEqual(now.all('SELECT reason, delta, balance FROM stock_moves WHERE variant_id = 1 ORDER BY id').map((m) => Object.values(m)), [['open', 8, 8], ['order', -1, 7]]); assert.equal(cfg(now).name, 'พับ');
       assert.deepEqual(tree(now).map((k) => [k.slug, k.kids.length]), [['tees', 0]], 'หมวดเดิมกลายเป็นหมวดหลัก'); assert.equal(now.get('SELECT picked FROM cart_items').picked, 1, 'ของในตะกร้าเดิมถูกติ๊กไว้'); assert.equal(now.get('SELECT shown FROM coupons').shown, 0, 'โค้ดเดิมต้องไม่ถูกโชว์เอง'); assert.deepEqual(Object.values(now.get('SELECT price, compare_at, deal_id FROM goods')), [300, null, null]);
+      assert.deepEqual(Object.values(now.get('SELECT rating, body, hidden, created_at, reply, edits FROM reviews WHERE id = 1')), [4, 'รีวิวเก่า', 1, 5000, '', 0], 'รีวิวเดิมอยู่ครบ'); assert.equal(now.get('PRAGMA foreign_keys').foreign_keys, 1); now.run('UPDATE reviews SET rating = NULL'); assert.throws(() => now.run('UPDATE reviews SET rating = 9')); now.run('UPDATE reviews SET rating = 4');
       const [set, ...more] = looks(now); assert.equal(more.length, 0); assert.equal(set.name, 'ชุดของร้านเดิม'); assert.deepEqual(set.items.map((p) => p.slug).sort(), ['old', 'older'], 'ชุดที่จับคู่ไว้ในรุ่นก่อนกลายเป็นชุดแมตช์'); assert.equal(now.get("SELECT COUNT(*) n FROM settings WHERE key LIKE 'look%'").n, 0); assert.equal(now.get("SELECT role FROM categories WHERE slug = 'tees'").role, 'top'); now.close();
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

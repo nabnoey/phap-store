@@ -6,10 +6,11 @@ import { cfg, saveSettings } from '../../lib/settings.js';
 import { ShopError, METHODS } from '../../lib/store.js';
 import { csrf, field, photo } from '../../views/layout.js';
 import { styles } from '../../lib/catalog.js';
+import { sendBackup } from '../../lib/host.js';
 import { show, head, tabs, select, area, toggle } from '../../views/admin.js';
 import { icon } from '../../views/icons.js';
 
-const TABS = { shop: 'ข้อมูลร้าน', home: 'หน้าแรก', shipping: 'จัดส่ง', payment: 'รับชำระเงิน', rules: 'กติกาและปิดร้าน' };
+const TABS = { shop: 'ข้อมูลร้าน', home: 'หน้าแรก', shipping: 'จัดส่ง', payment: 'รับชำระเงิน', rules: 'กติกาและปิดร้าน', backup: 'สำรองข้อมูล' };
 export default function ({ get, post }, db) {
   const page = (c, tab, error) => {
     // บันทึกไม่ผ่าน: แสดงค่าที่เพิ่งพิมพ์ ไม่ใช่ค่าเดิม
@@ -23,12 +24,14 @@ export default function ({ get, post }, db) {
       shipping: () => html`<section class="card"><h2>ค่าส่งและเวลา</h2><div class="pair">${n('standard_price', 'ส่งธรรมดา (บาท)')}${f('standard_eta', 'ใช้เวลา', { attrs: 'maxlength="40"' })}</div><div class="pair">${n('express_price', 'ส่งด่วน (บาท)')}${f('express_eta', 'ใช้เวลา', { attrs: 'maxlength="40"', id: 'f-express_eta' })}</div>${n('free_from', 'ส่งธรรมดาฟรีเมื่อซื้อครบ (บาท)', { hint: 'ใส่ 0 ถ้าไม่มีส่งฟรี' })}</section><section class="card"><h2>บริษัทขนส่ง</h2>${area('carriers', 'รายชื่อ', { value: v('carriers'), rows: 5, max: 500, required: true, hint: 'บรรทัดละหนึ่งเจ้า เจ้าแรกถูกเลือกให้ก่อนเสมอ' })}</section>`,
       payment: () => html`<section class="card"><h2>วิธีที่ลูกค้าเลือกจ่ายได้</h2>${Object.entries(METHODS).map(([k, name]) => toggle(k, name, on(k)))}</section><section class="card"><h2>บัญชีรับโอน</h2><p>ร้านนี้เป็นเดโม ใส่บัญชีจำลองไว้ก่อน อย่าใส่เลขบัญชีจริงจนกว่าจะพร้อมขายจริง</p>${f('bank', 'ธนาคาร', { attrs: 'maxlength="60"' })}<div class="pair">${f('bank_no', 'เลขบัญชี', { attrs: 'maxlength="30"' })}${f('bank_name', 'ชื่อบัญชี', { attrs: 'maxlength="80"' })}</div></section>`,
       rules: () => html`<section class="card"><h2>รับออเดอร์</h2>${toggle('open', 'ร้านเปิดรับออเดอร์', on('open'), 'ปิดเมื่อหยุดยาวหรือไปต่างจังหวัด ลูกค้ายังดูสินค้าได้แต่สั่งไม่ได้')}${f('closed_note', 'ข้อความตอนปิดร้าน', { attrs: 'maxlength="120"' })}</section><section class="card"><h2>กติกาของร้าน</h2><div class="pair">${n('ship_days', 'ส่งของภายใน (วัน)', { hint: 'เลยกำหนดแล้วขึ้นเตือนในงานวันนี้' })}${n('pay_hours', 'ให้เวลาชำระ (ชั่วโมง)', { hint: 'ครบแล้วยกเลิกและคืนสต็อกให้เอง' })}</div><div class="pair">${n('return_days', 'รับคืนภายใน (วัน)', { hint: 'ใส่ 0 ถ้าไม่รับคืน' })}${n('low_stock', 'เตือนเมื่อเหลือไม่เกิน (ชิ้น)', { hint: 'ต่อหนึ่งสีหนึ่งไซซ์' })}</div></section>`,
+      backup: () => html`<section class="card"><h2>ดาวน์โหลดข้อมูลทั้งร้าน</h2><p>ได้ไฟล์เดียวที่มีครบทั้งสินค้า ออเดอร์ ลูกค้า สต็อก และรูปที่อัปโหลด ร้านเปิดขายต่อได้ตามปกติ เปิดดูได้ด้วยโปรแกรม DB Browser for SQLite</p><p><b>ในไฟล์มีชื่อ เบอร์ และที่อยู่ลูกค้า</b> เก็บไว้ในที่ที่คนอื่นเปิดไม่ได้</p><form method="post" action="/admin/settings/backup">${csrf(c)}<button class="btn btn--primary" type="submit">${icon('download')}ดาวน์โหลดสำเนา</button></form></section>`,
     }[tab]();
-    show(c, 'ตั้งค่าร้าน', html`${head('ตั้งค่าร้าน')}${tabs('เรื่องที่ตั้งค่า', Object.entries(TABS).map(([k, name]) => [`/admin/settings?tab=${k}`, name, null, k === tab]))}${error ? html`<p class="alert" role="alert">${error}</p>` : ''}<form class="stack stack--form" method="post" action="/admin/settings?tab=${tab}" enctype="multipart/form-data">${csrf(c)}${body}<div class="savebar"><p>หน้าร้านเปลี่ยนตามทันทีที่บันทึก</p><button class="btn btn--primary" type="submit">${icon('check')}บันทึกการตั้งค่า</button></div></form>`, error ? 422 : 200);
+    show(c, 'ตั้งค่าร้าน', html`${head('ตั้งค่าร้าน')}${tabs('เรื่องที่ตั้งค่า', Object.entries(TABS).map(([k, name]) => [`/admin/settings?tab=${k}`, name, null, k === tab]))}${error ? html`<p class="alert" role="alert">${error}</p>` : ''}${tab === 'backup' ? body : html`<form class="stack stack--form" method="post" action="/admin/settings?tab=${tab}" enctype="multipart/form-data">${csrf(c)}${body}<div class="savebar"><p>หน้าร้านเปลี่ยนตามทันทีที่บันทึก</p><button class="btn btn--primary" type="submit">${icon('check')}บันทึกการตั้งค่า</button></div></form>`}`, error ? 422 : 200);
   };
   const tabOf = (c) => oneOf(ask(c, 'tab'), TABS, 'shop');
   get('settings', '/admin/settings', (c) => page(c, tabOf(c)));
-  post('settings', '/admin/settings', async (c) => { const tab = tabOf(c); try { await save(c, tab); } catch (e) { if (!(e instanceof ShopError)) throw e; page(c, tab, e.message); } });
+  post('settings', '/admin/settings/backup', (c) => { c.log('ดาวน์โหลดสำเนาข้อมูล', 'ทั้งร้าน', '/admin/settings?tab=backup'); sendBackup(c, db); });
+  post('settings', '/admin/settings', async (c) => { const tab = tabOf(c); if (tab === 'backup') return c.redirect('/admin/settings?tab=backup'); try { await save(c, tab); } catch (e) { if (!(e instanceof ShopError)) throw e; page(c, tab, e.message); } });
 
   async function save(c, tab) {
     const text = (k, name, max, min = 1) => { const v = c.f(k, max); if (v.length < min) throw new ShopError(`กรอก${name}`); return v; }, n = (k, name, max, min = 0) => int(c.f(k), name, { min, max });

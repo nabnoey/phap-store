@@ -1,6 +1,6 @@
 // หน้าแรก: แบนเนอร์ หมวดเป็นวงกลม ชุดแมตช์ตามกระแส แฟลชเซลคู่กับเทรนด์ แล้วเป็นสินค้ายาวลงไป
 import { html, raw, baht, num, datetime } from '../../lib/html.js';
-import { COLS, credit, liveDeal, styles, bestFirst } from '../../lib/catalog.js';
+import { COLS, liveDeal, styles, bestFirst } from '../../lib/catalog.js';
 import { offers, worth } from '../../lib/store.js';
 import { MOODS, looks } from '../../lib/looks.js';
 import { outfit } from '../../views/looks.js';
@@ -26,7 +26,7 @@ export default function (r, db) {
     let banner = bySlug(s.banner, 4); if (banner.length < 4) banner = [...banner, ...db.all(`SELECT ${COLS} FROM goods p WHERE p.active = 1 AND p.image <> '' ORDER BY p.featured DESC, p.created_at DESC, p.id LIMIT 8`).filter((p) => p.stock && !banner.some((x) => x.id === p.id))].slice(0, 4);
     const deal = liveDeal(db), cuts = deal ? [] : feed('sale').slice(0, 4), sets = looks(db, { max: 8 }).slice(0, 4), hot = trends(s), types = cats(c).flatMap((k) => (k.kids.length ? k.kids : [k])).slice(0, 19), first = offers(db)[0];
     const mini = (p, note) => html`<li class="mini"><a href="/p/${p.slug}">${photo(p, { sizes: '(min-width: 64rem) 9.5rem, 34vw', alt: '' })}<span class="mini__price ${offOf(p) ? 'is-cut' : ''}">${baht(p.price)}${offOf(p) ? html`<i class="off">-${num(offOf(p))}%</i>` : ''}</span><span class="mini__name">${p.name}</span>${note ? html`<span class="mini__note">${note}</span>` : ''}</a></li>`;
-    c.render({ bodyClass: 'home', credits: [...(s.hero_image ? [] : [{ text: h.by, url: h.page }]), ...credit([...items, ...banner, ...sets.flatMap((l) => l.items), ...types, ...(deal?.items || [])])] }, html`
+    c.render({ bodyClass: 'home' }, html`
 <section class="hero container"><div class="promo"><div class="promo__pic" data-slot="hero"><img src="${img(hero, 1000)}" ${hero.includes('{w}') ? html`srcset="${[500, 800, 1200, 1600].map((w) => `${img(hero, w)} ${w}w`).join(', ')}" sizes="(min-width: 64rem) 34rem, 100vw"` : ''} width="1200" height="800" alt="${s.hero_image ? '' : 'เดรสซาตินสีช็อกโกแลต อกจับย่นผูกโบว์ กระโปรงบาน'}" fetchpriority="high"></div>
 <div class="promo__text"><h1>${s.hero_title.split('\n').map((t, i) => html`${i ? raw('<br>') : ''}${t}`)}</h1><p>${phrases(s.hero_lead)}</p><p class="promo__go"><a class="btn btn--primary" href="/looks">ดูชุดแมตช์</a><a class="btn" href="/shop?sort=new">ของมาใหม่</a></p></div>
 <ul class="promo__goods">${banner.map((p) => html`<li><a href="/p/${p.slug}" aria-label="${p.name} ${baht(p.price)}">${photo(p, { sizes: '(min-width: 64rem) 12rem, 38vw', alt: '' })}<span class="pill">${baht(p.price)}</span></a></li>`)}</ul></div>

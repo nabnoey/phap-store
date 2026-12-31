@@ -1,11 +1,11 @@
 // รายการออเดอร์ งานทีละหลายออเดอร์ และการแจ้งเลขพัสดุทีเดียว
-import { html, raw, num, baht, datetime, date } from '../../lib/html.js';
+import { html, raw, num, baht, datetime } from '../../lib/html.js';
 import { sendCsv } from '../../lib/csv.js';
 import { ask, oneOf, like, pageAt, linker, fromIso } from '../../lib/input.js';
-import { READY, shipBy } from '../../lib/work.js';
+import { READY } from '../../lib/work.js';
 import { moveOrder, ShopError, STATUS, METHODS, PAYMENT, CHANNELS, SHIP } from '../../lib/store.js';
 import { csrf, pager, sizeName } from '../../views/layout.js';
-import { show, head, tabs, badge, payBadge, tag, pics, empty, select, mail } from '../../views/admin.js';
+import { show, head, tabs, stateBadge, payBadge, tag, pics, empty, select, mail } from '../../views/admin.js';
 import { icon } from '../../views/icons.js';
 
 const STAGES = { '': 'ทั้งหมด', review: 'ตรวจสลิป', processing: 'ต้องส่ง', pending: 'รอชำระ', shipped: 'ส่งแล้ว', delivered: 'ได้รับแล้ว', cancelled: 'ยกเลิก' };
@@ -39,18 +39,20 @@ export default function ({ get, post }, db) {
     const os = db.all(`SELECT o.*, ${READY} ready FROM orders o ${f.where}${f.stage} ORDER BY ${order(q.stage)} LIMIT 30 OFFSET ?`, ...f.args, ...f.stageArgs, (at - 1) * 30);
     const ids = os.map((o) => o.id).join(',') || 0, items = Map.groupBy(db.all(`SELECT order_id, image, qty FROM order_items WHERE order_id IN (${ids}) ORDER BY id`), (i) => i.order_id), tags = Map.groupBy(db.all(`SELECT * FROM order_tags WHERE order_id IN (${ids}) ORDER BY tag`), (t) => t.order_id);
     const allTags = db.all('SELECT tag, COUNT(*) n FROM order_tags GROUP BY tag ORDER BY n DESC, tag LIMIT 40').map((t) => [t.tag, t.tag]);
-    const more = [q.method, q.channel, q.tag, q.from, q.to].filter(Boolean).length, due = (o) => { const by = shipBy(db, o.ready), left = by - Date.now(); return left < 0 ? tag('pink', 'เลยกำหนดส่ง') : html`<span class="muted">ส่งภายใน ${date(by)}</span>`; };
+    const more = [q.method, q.channel, q.tag, q.from, q.to].filter(Boolean).length;
+    // จุดสามจุดท้ายแถวทำกับออเดอร์นั้น ส่วนจุดสามจุดบนหัวตารางทำกับทุกใบที่ติ๊กไว้
+    const dots = (label, body, attrs = '') => html`<details class="pop rowmenu" ${raw(attrs)}><summary aria-label="${label}" title="${label}">${icon('more')}</summary><div class="rowmenu__list">${body}</div></details>`, press = (go, pic, text, attrs = '') => html`<button name="do" value="${go}" type="submit" ${raw(attrs)}>${icon(pic)}${text}</button>`, blank = 'formtarget="_blank"';
+    const rowMenu = (o) => dots(`ทำรายการกับ ${o.number}`, html`<a href="/admin/orders/${o.number}">${icon('eye')}ดูรายละเอียด</a>${['processing', 'shipped', 'delivered'].includes(o.status) ? html`${press(`label:${o.number}`, 'print', 'ใบปะหน้า', blank)}${press(`slip:${o.number}`, 'orders', 'ใบแพ็กสินค้า', blank)}` : ''}${o.status === 'processing' ? press(`ship:${o.number}`, 'truck', 'แจ้งเลขพัสดุ') : ''}`);
     const row = (o) => { const its = items.get(o.id) || [], n = its.reduce((a, i) => a + i.qty, 0); return html`<tr><td class="pick"><label><input type="checkbox" name="n" value="${o.number}" data-pick><span class="visually-hidden">เลือก ${o.number}</span></label></td>
-<td class="o-id"><a class="strong" href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${datetime(o.created_at)}${o.channel === 'web' ? '' : ` จาก ${CHANNELS[o.channel]}`}</span></td><td class="o-pics">${pics(its)}<span class="muted">${num(n)} ชิ้น</span></td><td class="o-who">${o.name}<span class="muted">${o.province}</span></td><td class="o-pay">${payBadge(o.payment)}<span class="muted">${METHODS[o.method]}</span></td>
-<td class="o-state"><span class="tags">${badge(o.status)}${o.status === 'processing' ? due(o) : ''}${o.printed_at && o.status === 'processing' ? tag('plain', 'พิมพ์แล้ว') : ''}${(tags.get(o.id) || []).map((t) => tag('label', t.tag))}</span></td><td class="num o-sum">${baht(o.total)}</td></tr>`; };
-    const act = (go, pic, text, attrs = '') => html`<button class="btn btn--small" name="do" value="${go}" type="submit" ${raw(attrs)}>${icon(pic)}${text}</button>`, blank = 'formtarget="_blank"';
+<td class="o-id"><a class="strong" href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${datetime(o.created_at)}${o.channel === 'web' ? '' : ` จาก ${CHANNELS[o.channel]}`}</span></td><td class="o-pics">${pics(its)}<span class="muted">${num(n)} ชิ้น</span></td><td class="o-who">${o.name}<span class="muted">${o.province}</span></td><td class="o-pay">${payBadge(o.payment)}</td>
+<td class="o-state"><span class="tags">${stateBadge(db, o)}${o.printed_at && o.status === 'processing' ? tag('plain', 'พิมพ์แล้ว') : ''}${(tags.get(o.id) || []).map((t) => tag('label', t.tag))}</span></td><td class="num o-sum">${baht(o.total)}</td><td class="o-more">${rowMenu(o)}</td></tr>`; };
+    const many = dots('ทำกับออเดอร์ที่เลือก', html`<p role="status" data-count>ติ๊กเลือกออเดอร์แล้วทำทีเดียว</p>${press('label', 'print', 'ใบปะหน้า', blank)}${press('slip', 'orders', 'ใบแพ็กสินค้า', blank)}${!q.stage || q.stage === 'processing' ? press('ship', 'truck', 'แจ้งเลขพัสดุ') : ''}`, 'data-many');
     show(c, 'ออเดอร์', html`${head('ออเดอร์', { actions: c.can('money') ? html`<a class="btn" href="${linker('/admin/orders.csv', q)()}">${icon('download')}ส่งออก CSV</a><a class="btn btn--primary" href="/admin/orders/new">${icon('plus')}เปิดออเดอร์เอง</a>` : '' })}
 <section class="card card--list">${tabs('ขั้นตอนของออเดอร์', Object.entries(STAGES).map(([k, name]) => [to({ stage: k, late: '' }), name, k ? counts[k] || 0 : Object.values(counts).reduce((a, n) => a + n, 0), k === q.stage]))}
 <form class="tools" method="get" action="/admin/orders" data-autosubmit>${q.stage ? html`<input type="hidden" name="stage" value="${q.stage}">` : ''}<div class="tools__find"><label class="visually-hidden" for="q">ค้นหาออเดอร์</label><input id="q" name="q" type="search" value="${q.q}" placeholder="เลขออเดอร์ ชื่อ เบอร์โทร หรือเลขพัสดุ"></div>
 <details class="pop" ${more ? 'data-on' : ''}><summary class="btn">${icon('filter')}ตัวกรอง${more ? html` <span class="tabs__n">${num(more)}</span>` : ''}</summary><div class="pop__panel">${select('method', 'ชำระโดย', [['', 'ทุกวิธี'], ...Object.entries(METHODS)], q.method)}${select('channel', 'ช่องทางขาย', [['', 'ทุกช่องทาง'], ...Object.entries(CHANNELS)], q.channel)}${allTags.length ? select('tag', 'ป้าย', [['', 'ทุกป้าย'], ...allTags], q.tag) : ''}<div class="pair"><div class="field"><label for="from">ตั้งแต่วันที่</label><input id="from" name="from" type="date" value="${q.from}"></div><div class="field"><label for="to">ถึงวันที่</label><input id="to" name="to" type="date" value="${q.to}"></div></div><div class="pop__act"><a href="${to({ method: '', channel: '', tag: '', from: '', to: '' })}">ล้างตัวกรอง</a><button class="btn btn--primary btn--small" type="submit">ดูผลลัพธ์</button></div></div></details><button class="btn no-js" type="submit">ค้นหา</button></form>
 ${q.late ? html`<p class="tools__note">แสดงเฉพาะออเดอร์ที่เลยกำหนดส่ง <a href="${to({ late: '' })}">ดูทั้งหมด</a></p>` : ''}
-${os.length ? html`<form method="post" action="/admin/orders/bulk" data-bulk>${csrf(c)}<table class="list list--orders"><thead><tr><th class="pick"><label class="with-js"><input type="checkbox" data-all><span class="all__t">เลือกทั้งหน้า</span></label></th><th>ออเดอร์</th><th>สินค้า</th><th>ลูกค้า</th><th>การชำระ</th><th>สถานะ</th><th class="num">ยอด</th></tr></thead><tbody>${os.map(row)}</tbody></table>
-<div class="bulk"><p role="status"><b data-count>เลือกออเดอร์แล้วทำทีเดียว</b></p><div class="bulk__act">${act('label', 'print', 'ใบปะหน้า', blank)}${act('slip', 'print', 'ใบแพ็ก', blank)}${act('pick', 'stock', 'ใบหยิบของ', blank)}${!q.stage || q.stage === 'processing' ? act('ship', 'truck', 'แจ้งเลขพัสดุ') : ''}${!q.stage || q.stage === 'shipped' ? act('delivered', 'check', 'ลูกค้าได้รับแล้ว') : ''}</div></div></form>${pager(c, at, pages)}` : q.q || more || q.late ? empty('search', 'ไม่มีออเดอร์ที่ตรงกับเงื่อนไข', 'ลองลบตัวกรองบางอย่างออก', html`<a class="btn" href="${to({ q: '', method: '', channel: '', tag: '', from: '', to: '', late: '' })}">ล้างตัวกรอง</a>`) : empty('orders', q.stage ? `ไม่มีออเดอร์ในขั้น “${STAGES[q.stage]}”` : 'ยังไม่มีออเดอร์', 'ออเดอร์ใหม่จากหน้าร้านจะขึ้นที่นี่เอง')}</section>`);
+${os.length ? html`<form method="post" action="/admin/orders/bulk" data-bulk>${csrf(c)}<table class="list list--orders"><thead><tr><th class="pick"><label class="with-js"><input type="checkbox" data-all><span class="all__t">เลือกทั้งหน้า</span></label></th><th>ออเดอร์</th><th>สินค้า</th><th>ลูกค้า</th><th>การชำระ</th><th>สถานะ</th><th class="num">ยอด</th><th class="o-more">${many}</th></tr></thead><tbody>${os.map(row)}</tbody></table></form>${pager(c, at, pages)}` : q.q || more || q.late ? empty('search', 'ไม่มีออเดอร์ที่ตรงกับเงื่อนไข', 'ลองลบตัวกรองบางอย่างออก', html`<a class="btn" href="${to({ q: '', method: '', channel: '', tag: '', from: '', to: '', late: '' })}">ล้างตัวกรอง</a>`) : empty('orders', q.stage ? `ไม่มีออเดอร์ในขั้น “${STAGES[q.stage]}”` : 'ยังไม่มีออเดอร์', 'ออเดอร์ใหม่จากหน้าร้านจะขึ้นที่นี่เอง')}</section>`);
   });
 
   get('money', '/admin/orders.csv', (c) => {
@@ -64,21 +66,15 @@ ${os.length ? html`<form method="post" action="/admin/orders/bulk" data-bulk>${c
   get('money', '/admin/orders/next-slip', (c) => { const o = db.get(`SELECT o.number FROM orders o WHERE o.status = 'review' ORDER BY ${order('review')} LIMIT 1`); c.redirect(o ? `/admin/orders/${o.number}` : '/admin/orders?stage=review'); });
 
   post('orders', '/admin/orders/bulk', (c) => {
-    const os = picked(c.form.getAll('n')), go = c.f('do', 12), qs = os.map((o) => `n=${o.number}`).join('&');
+    const [go, only] = c.f('do', 40).split(':'), os = picked(only ? [only] : c.form.getAll('n')), qs = os.map((o) => `n=${o.number}`).join('&');
     if (!os.length) throw new ShopError('เลือกออเดอร์ก่อนอย่างน้อย 1 รายการ');
-    if (['label', 'slip', 'pick'].includes(go)) {
+    if (['label', 'slip'].includes(go)) {
       if (go === 'label') db.tx(() => { for (const o of os) db.run('UPDATE orders SET printed_at = ? WHERE id = ?', Date.now(), o.id); });
       return c.redirect(`/admin/orders/print?type=${go}&${qs}`);
     }
     if (go === 'ship') {
       if (!os.some((o) => o.status === 'processing')) throw new ShopError('ออเดอร์ที่เลือกยังไม่พร้อมส่ง หรือส่งไปแล้ว');
       return c.redirect(`/admin/orders/ship?${qs}`);
-    }
-    if (go === 'delivered') {
-      const ok = os.filter((o) => o.status === 'shipped'); for (const o of ok) moveOrder(db, o.id, 'delivered', { userId: c.user.id });
-      if (!ok.length) throw new ShopError('เลือกเฉพาะออเดอร์ที่จัดส่งแล้ว');
-      c.log('บันทึกว่าลูกค้าได้รับแล้ว', `${num(ok.length)} ออเดอร์`); c.flash(`บันทึกว่าได้รับแล้ว ${num(ok.length)} ออเดอร์${ok.length < os.length ? ` ข้าม ${num(os.length - ok.length)} ออเดอร์ที่ยังไม่ได้ส่ง` : ''}`);
-      return c.redirect('/admin/orders?stage=shipped');
     }
     throw new ShopError('เลือกสิ่งที่จะทำกับออเดอร์');
   });

@@ -36,6 +36,7 @@ const I = {
   right: '<path d="M9.5 6l6 6-6 6"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 13h9.4l.8-13M10.2 11v5.5M13.8 11v5.5"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
   eye: '<path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/>',
   chat: '<path d="M4 5h16v11H11l-4.5 3.5V16H4z"/><path d="M8 9h8M8 12h5"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
@@ -48,6 +49,7 @@ const I = {
   minus: '<path d="M5 12h14"/>',
   cash: '<rect x="3.5" y="6.5" width="17" height="11" rx="1.8"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
   tag: '<path d="M12.5 4.5H19a.5.5 0 0 1 .5.5v6.5L11 20l-7-7 8.5-8.5z"/><circle cx="15.8" cy="8.2" r="1.1"/>',
+  more: '<circle cx="12" cy="5.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18.5" r="1"/>',
   filter: '<path d="M4 6.5h16M7 12h10M10 17.5h4"/>',
 };
 export const icon = (name) => raw(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[name]}</svg>`);

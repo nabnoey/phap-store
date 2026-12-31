@@ -1,8 +1,8 @@
 import { html, raw, baht, num, date, datetime } from '../lib/html.js';
 import { HttpError } from '../lib/http.js';
-import { confirmSheet, csrf, field, photo, sizeName } from '../views/layout.js';
+import { back, confirmSheet, csrf, from, field, photo, sizeName } from '../views/layout.js';
 import { askLogin, limiter } from '../lib/auth.js';
-import { getCart, placeOrder, moveOrder, validateAddress, chargeTestCard, sniffImage, shipping, openMethods, payUntil, canAskReturn, returnUntil, returnable, askReturn, ShopError, SHIP, METHODS, EVENTS, PAYMENT, REASONS, RETURN_STATUS } from '../lib/store.js';
+import { getCart, holdPicked, listOf, placeOrder, moveOrder, validateAddress, chargeTestCard, sniffImage, shipping, openMethods, payUntil, canAskReturn, closesAt, returnUntil, returnable, askReturn, ShopError, SHIP, METHODS, EVENTS, PAYMENT, REASONS, RETURN_STATUS } from '../lib/store.js';
 import { summary, freeBar } from './shop/cart.js';
 import { couponPick } from '../views/coupons.js';
 import { icon } from '../views/icons.js';
@@ -16,6 +16,8 @@ const STEPS = [['pending', 'ชำระเงิน'], ['processing', 'เต�
 export const steps = (o) => (o.status === 'cancelled' ? '' : html`<ol class="steps">${STEPS.map(([k, n], i) => html`<li class="${i < AT[o.status] || o.status === 'delivered' ? 'is-done' : i === AT[o.status] ? 'is-now' : ''}" ${i === AT[o.status] ? raw('aria-current="step"') : ''}><span class="steps__dot">${i < AT[o.status] || o.status === 'delivered' ? icon('check') : i + 1}</span>${o.status === 'review' && !i ? 'ตรวจสลิป' : n}</li>`)}</ol>`);
 // ลูกค้ายกเลิกเองได้จนกว่าร้านจะส่งของ ระหว่างร้านตรวจสลิปต้องรอผลก่อน
 const mayCancel = (o) => ['pending', 'processing'].includes(o.status);
+// ลูกค้ายืนยันรับของเอง กดแล้วออเดอร์จบ เริ่มนับวันขอคืน และเขียนรีวิวได้
+export const gotIt = (c, o) => { const id = `got-${o.number}`, days = c.cfg.return_days; return html`<button type="button" class="btn btn--primary" popovertarget="${id}" data-dialog="${id}">ได้รับสินค้าแล้ว</button>${confirmSheet(id, 'ได้รับสินค้าครบแล้วใช่ไหม', `${o.method === 'cod' ? `ยืนยันว่าจ่ายเงินปลายทาง ${baht(o.total)} แล้วและของครบ` : 'ตรวจว่าของครบก่อนกดยืนยัน'} ${days ? `หลังจากนี้ขอคืนได้ภายใน ${num(days)} วัน` : 'ยืนยันแล้วเปลี่ยนกลับไม่ได้'}`, 'ยังไม่ได้รับ', html`<form method="post" action="/order/${o.number}/received">${csrf(c)}<button class="btn btn--primary" type="submit">ยืนยันรับสินค้า</button></form>`)}`; };
 export const timeline = (events) => html`<ol class="timeline">${events.map((e) => html`<li><b>${EVENTS[e.status] || e.status}</b>${e.note ? html`<span>${e.note}</span>` : ''}<time class="muted">${datetime(e.at)}</time></li>`)}</ol>`;
 export const orderLines = (items) => html`<ul class="lines lines--order">${items.map((i) => html`<li>${photo({ image: i.image, name: i.name }, { sizes: '96px', cls: 'photo--line', alt: '' })}<div class="lines__what"><p class="lines__name">${i.product_slug ? html`<a href="/p/${i.product_slug}">${i.name}</a>` : i.name}</p><p class="muted">${i.color}, ${sizeName(i.size)}, ${num(i.qty)} ชิ้น</p></div><p class="lines__total num">${baht(i.price * i.qty)}</p></li>`)}</ul>`;
 export const totals = (o) => html`<dl class="sum__rows"><div><dt>สินค้า</dt><dd>${baht(o.subtotal)}</dd></div>${o.discount ? html`<div><dt>ส่วนลด ${o.coupon}</dt><dd>-${baht(o.discount)}</dd></div>` : ''}<div><dt>${SHIP[o.ship_method]}</dt><dd>${o.shipping ? baht(o.shipping) : 'ฟรี'}</dd></div><div class="sum__total"><dt>รวม</dt><dd>${baht(o.total)}</dd></div>${o.refunded ? html`<div><dt>คืนเงินแล้ว</dt><dd>-${baht(o.refunded)}</dd></div>` : ''}</dl>`;
@@ -25,12 +27,12 @@ export default function (r, db) {
 
   function form(c, v, errors = {}, status = 200) {
     const ways = shipping(db), pays = openMethods(db), ship = Object.hasOwn(SHIP, v.ship ?? '') ? v.ship : 'standard', k = getCart(db, c.session.cart_id, ship);
-    if (!k.buy.length) return c.redirect('/cart');
+    if (!k.buy.length) return c.redirect('/cart'); holdPicked(db, c.session.cart_id);
     const saved = db.all('SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id', c.user.id);
     const t = Object.fromEntries(Object.keys(SHIP).map((s) => { const x = getCart(db, c.session.cart_id, s); return [s, [x.shipping ? baht(x.shipping) : 'ฟรี', baht(x.total), x.total]]; }));
     const f = (n, l, o = {}) => field(n, l, { value: v[n], error: errors[n], ...o });
-    c.render({ title: 'ชำระเงิน' }, html`<div class="container page"><h1 class="page-head">ชำระเงิน</h1>
-${errors._ ? html`<p class="alert" role="alert">${errors._}</p>` : ''}<div class="two"><form class="form checkout" id="checkout" method="post" action="/checkout" data-checkout data-totals="${JSON.stringify(t)}">${csrf(c)}${Object.entries(t).map(([s, x]) => html`<input type="hidden" name="expect_${s}" value="${x[2]}">`)}
+    c.render({ title: 'ชำระเงิน' }, html`<div class="container page">${back('/cart', 'กลับไปตะกร้า')}<h1 class="page-head">ชำระเงิน</h1>
+${errors._ ? html`<p class="alert" role="alert">${errors._}</p>` : ''}<div class="two"><form class="form checkout" id="checkout" method="post" action="/checkout" data-checkout data-totals="${JSON.stringify(t)}">${csrf(c)}<input type="hidden" name="items" value="${listOf(k.buy)}">${Object.entries(t).map(([s, x]) => html`<input type="hidden" name="expect_${s}" value="${x[2]}">`)}
 <fieldset class="group box"><legend>ผู้รับและที่อยู่</legend>${saved.length > 1 ? html`<div class="field"><label for="saved">ที่อยู่ที่บันทึกไว้</label><select id="saved" data-saved>${saved.map((a) => html`<option value="${JSON.stringify([a.name, a.phone, a.line, a.district, a.province, a.postcode])}">${a.name}, ${a.line}, ${a.province}</option>`)}</select></div>` : ''}
 ${f('email', 'อีเมล', { type: 'email', attrs: 'autocomplete="email"' })}<div class="pair">${f('name', 'ชื่อผู้รับ', { attrs: 'autocomplete="name"' })}${f('phone', 'เบอร์โทร', { type: 'tel', attrs: 'autocomplete="tel" inputmode="tel"' })}</div>${f('line', 'บ้านเลขที่ ถนน แขวงหรือตำบล', { attrs: 'autocomplete="street-address"' })}<div class="pair pair--3">${f('district', 'เขตหรืออำเภอ', { attrs: 'autocomplete="address-level2"' })}${f('province', 'จังหวัด', { attrs: 'autocomplete="address-level1"' })}${f('postcode', 'รหัสไปรษณีย์', { attrs: 'autocomplete="postal-code" inputmode="numeric" maxlength="5"' })}</div>
 <label class="check"><input type="checkbox" name="save" value="1"> บันทึกที่อยู่นี้ไว้ใช้ครั้งหน้า</label></fieldset>
@@ -52,7 +54,7 @@ ${f('email', 'อีเมล', { type: 'email', attrs: 'autocomplete="email"' }
     if (!EMAIL.test(v.email)) errors.email = 'กรอกอีเมลให้ครบ เช่น name@example.com';
     if (Object.keys(errors).length) return form(c, v, { ...errors, _: 'ยังกรอกข้อมูลไม่ครบ ดูช่องที่มีข้อความสีแดง' }, 422);
     let o;
-    try { o = placeOrder(db, { cartId: c.session.cart_id, userId: c.user.id, sessionId: c.session.id, email: v.email, address: v, shipMethod: v.ship, method: v.method, note: v.note, expect: /^\d{1,9}$/.test(c.f(`expect_${v.ship}`)) ? Number(c.f(`expect_${v.ship}`)) : null }); }
+    try { o = placeOrder(db, { cartId: c.session.cart_id, userId: c.user.id, sessionId: c.session.id, email: v.email, address: v, shipMethod: v.ship, method: v.method, note: v.note, items: c.form.has('items') ? c.f('items', 2000) : null, expect: /^\d{1,9}$/.test(c.f(`expect_${v.ship}`)) ? Number(c.f(`expect_${v.ship}`)) : null }); }
     catch (e) { if (e instanceof ShopError) return form(c, v, { _: e.message }, 409); throw e; }
     if (c.f('save') && !db.get('SELECT 1 x FROM addresses WHERE user_id = ? AND line = ? AND postcode = ?', c.user.id, v.line, v.postcode))
       db.run('INSERT INTO addresses (user_id,name,phone,line,district,province,postcode,is_default) VALUES (?,?,?,?,?,?,?,(SELECT COUNT(*) = 0 FROM addresses WHERE user_id = ?))', c.user.id, v.name, v.phone, v.line, v.district, v.province, v.postcode, c.user.id);
@@ -76,7 +78,7 @@ ${f('email', 'อีเมล', { type: 'email', attrs: 'autocomplete="email"' }
   r.get('/order/:number', (c) => {
     const o = load(c), items = db.all('SELECT i.*, (SELECT slug FROM products p WHERE p.id = i.product_id AND p.active = 1) product_slug FROM order_items i WHERE i.order_id = ?', o.id), events = db.all('SELECT * FROM order_events WHERE order_id = ? ORDER BY at, id', o.id);
     const lead = { pending: 'รับออเดอร์แล้ว เหลือแค่ชำระเงิน', review: 'ได้รับสลิปแล้ว ร้านกำลังตรวจ', processing: 'ร้านกำลังเตรียมของ', shipped: 'ของออกจากร้านแล้ว', delivered: 'ได้รับของเรียบร้อย', cancelled: 'ออเดอร์นี้ถูกยกเลิก' }[o.status];
-    c.render({ title: `ออเดอร์ ${o.number}` }, html`<div class="container page"><header class="order-head"><div><h1 class="page-head">${lead}</h1><p class="order-id">ออเดอร์ <b class="num">${o.number}</b></p></div>${mayCancel(o) ? html`<div class="order-head__act"><button type="button" class="btn btn--out" popovertarget="cancel" data-dialog="cancel">ยกเลิกออเดอร์</button><p class="muted">ยกเลิกเองได้จนกว่าร้านจะส่งของ</p></div>${confirmSheet('cancel', 'ยืนยันยกเลิกออเดอร์นี้ไหม', o.payment === 'paid' ? `ร้านจะคืนเงิน ${baht(o.total)} ให้ ยกเลิกแล้วเปลี่ยนใจไม่ได้` : 'ยกเลิกแล้วเปลี่ยนใจไม่ได้ ถ้ายังอยากได้ต้องสั่งใหม่', 'ไม่ยกเลิก', html`<form method="post" action="/order/${o.number}/cancel">${csrf(c)}<button class="btn btn--alert" type="submit">ยกเลิกออเดอร์</button></form>`)}` : ''}</header>${steps(o)}${o.tracking ? html`<p class="order-id">เลขพัสดุ <b class="num">${o.tracking}</b>${o.carrier ? ` ส่งกับ ${o.carrier}` : ''}</p>` : ''}${o.status === 'pending' ? pay(c, o) : ''}
+    c.render({ title: `ออเดอร์ ${o.number}` }, html`<div class="container page page--order">${c.user ? back('/account', 'ออเดอร์ของฉัน') : back('/track', 'ติดตามออเดอร์')}<header class="order-head"><div><h1 class="page-head">${lead}</h1><p class="order-id">ออเดอร์ <b class="num">${o.number}</b></p></div>${mayCancel(o) ? html`<div class="order-head__act"><button type="button" class="btn btn--out" popovertarget="cancel" data-dialog="cancel">ยกเลิกออเดอร์</button><p class="muted">ยกเลิกเองได้จนกว่าร้านจะส่งของ</p></div>${confirmSheet('cancel', 'ยืนยันยกเลิกออเดอร์นี้ไหม', o.payment === 'paid' ? `ร้านจะคืนเงิน ${baht(o.total)} ให้ ยกเลิกแล้วเปลี่ยนใจไม่ได้` : 'ยกเลิกแล้วเปลี่ยนใจไม่ได้ ถ้ายังอยากได้ต้องสั่งใหม่', 'ไม่ยกเลิก', html`<form method="post" action="/order/${o.number}/cancel">${csrf(c)}<button class="btn btn--alert" type="submit">ยกเลิกออเดอร์</button></form>`)}` : o.status === 'shipped' ? html`<div class="order-head__act">${gotIt(c, o)}<p class="muted">กดเมื่อได้ของครบแล้ว<br>ถ้าไม่กด ระบบยืนยันให้เอง ${date(closesAt(db, o.id))}</p></div>` : ''}</header>${steps(o)}${o.tracking ? html`<p class="order-id">เลขพัสดุ <b class="num">${o.tracking}</b>${o.carrier ? ` ส่งกับ ${o.carrier}` : ''}</p>` : ''}${o.status === 'pending' ? pay(c, o) : ''}
 <div class="two two--order"><div class="box">${orderLines(items)}</div><aside class="sum box"><h2 class="sum__head">สรุปยอด</h2>${totals(o)}<div class="sum__pay"><p>ช่องทางการชำระเงิน : <b>${METHODS[o.method].replace(' QR', '')}${o.card_last4 ? ` ลงท้าย ${o.card_last4}` : ''}</b></p><p>สถานะการชำระเงิน : <b>${PAYMENT[o.payment]}</b></p></div></aside></div>
 <div class="two two--even"><section class="box"><h2 class="sub-head">ความเคลื่อนไหว</h2>${timeline(events)}</section><section class="box"><h2 class="sub-head">ส่งไปที่</h2><address>${o.name}<br>${o.line}<br>${o.district} ${o.province} ${o.postcode}<br>${o.phone}</address></section></div>${returnsPart(c, o)}</div>`);
   });
@@ -108,7 +110,14 @@ ${ask ? html`<details class="ask"><summary>ขอคืนสินค้า</su
   });
   r.post('/order/:number/cancel', (c) => { const o = load(c); if (!mayCancel(o)) throw new ShopError('ออเดอร์นี้ยกเลิกเองไม่ได้แล้ว'); moveOrder(db, o.id, 'cancelled', { note: 'ลูกค้ายกเลิก' }); c.flash('ยกเลิกออเดอร์แล้ว'); c.redirect(`/order/${o.number}`); });
 
-  const trackPage = (c, v = {}, error, status = 200) => c.render({ title: 'ติดตามออเดอร์' }, html`<div class="container page narrow"><h1 class="page-head">ติดตามออเดอร์</h1><p>ใช้เลขออเดอร์ที่ขึ้นต้นด้วย PH และอีเมลที่ใช้สั่ง</p>${error ? html`<p class="alert" role="alert">${error}</p>` : ''}<form class="form" method="post" action="/track">${csrf(c)}${field('number', 'เลขออเดอร์', { value: v.number, attrs: 'autocomplete="off"' })}${field('email', 'อีเมล', { value: v.email, type: 'email', attrs: 'autocomplete="email"' })}<button class="btn btn--primary" type="submit">ดูสถานะ</button></form></div>`, status);
+  r.post('/order/:number/received', (c) => {
+    const o = load(c), to = `/order/${o.number}`;
+    if (o.status === 'delivered') return c.redirect(to);
+    if (o.status !== 'shipped') throw new ShopError('ยืนยันรับสินค้าได้หลังร้านจัดส่งแล้ว');
+    moveOrder(db, o.id, 'delivered', { note: 'ลูกค้ายืนยันรับสินค้า' }); c.flash(c.user && c.user.id === o.user_id ? 'ยืนยันรับสินค้าแล้ว เขียนรีวิวได้ที่ รอรีวิว ในบัญชีของคุณ' : 'ยืนยันรับสินค้าแล้ว ขอบคุณที่อุดหนุน'); c.redirect(to);
+  });
+
+  const trackPage = (c, v = {}, error, status = 200) => c.render({ title: 'ติดตามออเดอร์' }, html`<div class="container page narrow">${from(c, '/')}<h1 class="page-head">ติดตามออเดอร์</h1><p>ใช้เลขออเดอร์ที่ขึ้นต้นด้วย PH และอีเมลที่ใช้สั่ง</p>${error ? html`<p class="alert" role="alert">${error}</p>` : ''}<form class="form" method="post" action="/track">${csrf(c)}${field('number', 'เลขออเดอร์', { value: v.number, attrs: 'autocomplete="off"' })}${field('email', 'อีเมล', { value: v.email, type: 'email', attrs: 'autocomplete="email"' })}<button class="btn btn--primary" type="submit">ดูสถานะ</button></form></div>`, status);
   r.get('/track', (c) => trackPage(c));
   r.post('/track', (c) => {
     const v = { number: c.f('number', 20).toUpperCase(), email: c.f('email') };

@@ -1,11 +1,11 @@
 // แมตช์ชุด: รวมชุดตามกระแส สลับชิ้น เลือกไซซ์ แล้วใส่ตะกร้าทั้งชุดในครั้งเดียว
 import { html, raw, baht, num } from '../../lib/html.js';
 import { HttpError } from '../../lib/http.js';
-import { credit } from '../../lib/catalog.js';
 import { askLogin } from '../../lib/auth.js';
 import { MOODS, ROLES, MAX_ITEMS, byIds, looks, lookBy, matchFor, swaps } from '../../lib/looks.js';
-import { ShopError, addToCart, getCart, cartCount } from '../../lib/store.js';
-import { csrf, img, photo, price } from '../../views/layout.js';
+import { ShopError, addToCart, getCart, cartCount, setAside } from '../../lib/store.js';
+import { asideNote } from './cart.js';
+import { csrf, from, img, photo, price } from '../../views/layout.js';
 import { mood, outfit } from '../../views/looks.js';
 import { sizeButton, sizeSheet } from '../../views/sizes.js';
 import { icon } from '../../views/icons.js';
@@ -14,7 +14,7 @@ const free = (s) => s.startsWith('ฟรี');
 export default function (r, db) {
   r.get('/looks', (c) => {
     const at = Object.hasOwn(MOODS, c.query.get('mood') || '') ? c.query.get('mood') : '', ls = looks(db, { mood: at });
-    c.render({ title: `แมตช์ชุด${at ? MOODS[at] : 'ตามกระแส'}`, description: 'ชุดที่แมตช์ไว้ให้ตามกระแส สลับชิ้นและเลือกไซซ์เองได้ แล้วใส่ตะกร้าทั้งชุดในครั้งเดียว', credits: credit(ls.flatMap((l) => l.items)) }, html`<div class="container page" data-list><header class="looks__head"><h1 class="page-head">แมตช์ชุดตามกระแส</h1><p>หยิบไปทั้งชุดก็ได้ หรือสลับทีละชิ้นจนเป็นแบบของเรา</p></header>
+    c.render({ title: `แมตช์ชุด${at ? MOODS[at] : 'ตามกระแส'}`, description: 'ชุดที่แมตช์ไว้ให้ตามกระแส สลับชิ้นและเลือกไซซ์เองได้ แล้วใส่ตะกร้าทั้งชุดในครั้งเดียว' }, html`<div class="container page" data-list><header class="looks__head"><h1 class="page-head">แมตช์ชุดตามกระแส</h1><p>หยิบไปทั้งชุดก็ได้ หรือสลับทีละชิ้นจนเป็นแบบของเรา</p></header>
 <nav class="feed__tabs" aria-label="เลือกมู้ด" data-live="tabs">${Object.entries({ '': 'ทั้งหมด', ...MOODS }).map(([k, n]) => html`<a href="/looks${k ? `?mood=${k}` : ''}" ${k === at ? raw('aria-current="true"') : ''}>${n}</a>`)}</nav>
 <div data-live="results">${ls.length ? html`<ul class="outfits">${ls.map((l) => html`<li>${outfit(l)}</li>`)}</ul>` : html`<p class="blank">${at ? 'ยังไม่มีชุดในมู้ดนี้ ลองดูมู้ดอื่น' : html`ยังไม่มีชุดให้แมตช์ตอนนี้ <a href="/shop">ดูสินค้าทั้งหมด</a>`}</p>`}</div></div>`);
   });
@@ -35,7 +35,7 @@ export default function (r, db) {
 ${alts.length ? html`<details class="swap"><summary>${icon('returns')}สลับ</summary><ul class="swap__list">${alts.map((x) => html`<li><a href="${url(ids.map((i, k) => (k === n ? x.id : i)))}" data-swap="${x.id}">${photo(x, { sizes: '96px', alt: '' })}<span>${x.name}</span><b class="num">${baht(x.price)}</b></a></li>`)}</ul></details>` : ''}</li>`;
     };
     const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'].filter((s) => items.some((p) => (vs.get(p.id) || []).some((v) => v.size === s && v.stock))), rest = looks(db, { mood: look.mood }).filter((l) => l.slug !== look.slug).slice(0, 4), others = rest.length ? rest : looks(db, { max: 5 }).filter((l) => l.href !== look.href).slice(0, 4);
-    c.render({ title: look.name, description: look.note, credits: credit([...items, ...others.flatMap((l) => l.items)]) }, html`<div class="container page"><nav class="crumbs" aria-label="ตำแหน่ง"><a href="/">หน้าแรก</a><a href="/looks">แมตช์ชุด</a>${look.mood ? html`<a href="/looks?mood=${look.mood}">${MOODS[look.mood]}</a>` : ''}</nav>
+    c.render({ title: look.name, description: look.note }, html`<div class="container page">${from(c, '/looks')}<nav class="crumbs" aria-label="ตำแหน่ง"><a href="/">หน้าแรก</a><a href="/looks">แมตช์ชุด</a>${look.mood ? html`<a href="/looks?mood=${look.mood}">${MOODS[look.mood]}</a>` : ''}</nav>
 <div class="fitting" data-outfit><ul class="board board--${items.length}" aria-label="ภาพรวมของชุด">${items.map((p) => html`<li><a href="/p/${p.slug}" aria-label="${p.name}">${photo(p, { sizes: '(min-width: 64rem) 20rem, 46vw', alt: '', eager: true })}</a></li>`)}</ul>
 <form class="combo" id="fit" method="post" action="/looks/add" data-fit>${csrf(c)}<input type="hidden" name="${look.auto ? 'with' : 'look'}" value="${look.auto ? look.href.split('/').pop() : look.slug}"><input type="hidden" name="i" value="${ids.join(',')}">
 <header class="combo__head">${mood(look)}<h1>${look.name}</h1><p>${look.note}</p>${same ? '' : html`<p><a href="${look.href}" data-swap="reset">กลับไปชุดเดิม</a></p>`}</header>${error ? html`<p class="alert" role="alert">${error}</p>` : ''}
@@ -63,9 +63,9 @@ ${others.length ? html`<section class="sec"><h2 class="sub-head">${rest.length &
       });
       if (!c.user) return askLogin(c, `/${auto ? 'match' : 'looks'}/${encodeURIComponent(slug)}?i=${all.filter(Number.isInteger).join(',')}`, json);
       // ใส่ได้ทุกชิ้นหรือไม่ใส่เลย จะได้ไม่ต้องไล่ดูว่าชิ้นไหนเข้าแล้วบ้าง
-      db.tx(() => { for (const l of lines) { try { addToCart(db, c.session.cart_id, l.v, 1); } catch (e) { throw e instanceof ShopError ? new ShopError(`${l.name}: ${e.message}`) : e; } } if (!auto) db.run('UPDATE looks SET added = added + 1 WHERE slug = ?', slug); });
-      const k = getCart(db, c.session.cart_id), n = `${num(lines.length)} ชิ้น`; if (!json) { c.flash(`ใส่ตะกร้าแล้ว ${n}`); return c.redirect('/cart'); }
-      return c.send(200, JSON.stringify({ count: cartCount(db, c.session.cart_id), name: 'ชุดที่แมตช์ไว้', kind: n, image: img(lines[0].image, 160), total: baht(k.subtotal), free: !c.cfg.free_from ? '' : k.toFree ? `ซื้ออีก ${baht(k.toFree)} ได้ส่งฟรี` : k.shipping ? '' : 'ได้ส่งฟรีแล้ว' }), 'application/json; charset=utf-8');
+      const aside = db.tx(() => { const n = setAside(db, c.session.cart_id); for (const l of lines) { try { addToCart(db, c.session.cart_id, l.v, 1); } catch (e) { throw e instanceof ShopError ? new ShopError(`${l.name}: ${e.message}`) : e; } } if (!auto) db.run('UPDATE looks SET added = added + 1 WHERE slug = ?', slug); return n; }), note = asideNote(aside);
+      const k = getCart(db, c.session.cart_id), n = `${num(lines.length)} ชิ้น`; if (!json) { c.flash(`ใส่ตะกร้าแล้ว ${n}${note ? ` ${note}` : ''}`); return c.redirect('/cart'); }
+      return c.send(200, JSON.stringify({ count: cartCount(db, c.session.cart_id), name: 'ชุดที่แมตช์ไว้', kind: n, image: img(lines[0].image, 160), total: baht(k.subtotal), note, free: !c.cfg.free_from ? '' : k.toFree ? `ซื้ออีก ${baht(k.toFree)} ได้ส่งฟรี` : k.shipping ? '' : 'ได้ส่งฟรีแล้ว' }), 'application/json; charset=utf-8');
     } catch (e) {
       if (!(e instanceof ShopError)) throw e; if (json) return c.send(422, JSON.stringify({ error: e.message }), 'application/json; charset=utf-8');
       const l = base(slug, auto); return fit(c, l, chosen(c.f('i', 200), l.items), { picks, off: new Set(all.filter((i) => !ids.includes(i))), error: e.message, status: 422 });

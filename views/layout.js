@@ -36,6 +36,12 @@ export const pager = (c, page, pages) => {
 
 export const cats = (c) => (c.cats ??= tree(c.db));
 export const round = (k, href, o = {}) => html`<a class="round" href="${href}">${photo({ ...k, name: '' }, { sizes: '110px', alt: '', cls: 'photo--round', ...o })}<span>${k.name}</span></a>`;
+// ปุ่มย้อนกลับ: from() พากลับหน้าที่เพิ่งมา ถ้าไม่ได้มาจากในเว็บให้ไปหน้าสำรอง ส่วน back() ไปหน้าที่กำหนดเสมอ
+export const back = (href, label, attrs = '') => html`<a class="back" href="${href}" ${raw(attrs)}>${icon('left')}${label}</a>`;
+export function from(c, spare, label = 'ย้อนกลับ') {
+  const ref = c.req.headers.referer, u = ref && URL.canParse(ref) ? new URL(ref) : null, ok = u && u.host === c.req.headers.host && u.pathname !== c.path && !/^\/(login|register|logout|admin)/.test(u.pathname);
+  return back(ok ? u.pathname + u.search : spare, label, ok ? 'data-back' : '');
+}
 const shopUrl = (slug) => `/shop?category=${encodeURIComponent(slug)}`;
 const hot = (c) => c.cfg.hot_words.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 10);
 
@@ -62,16 +68,16 @@ function bar(c) {
 const tabbar = (c) => {
   return html`<nav class="tabbar" aria-label="เมนูลัด">${[['/', 'home', 'หน้าแรก', c.path === '/'], ['/categories', 'categories', 'หมวด', c.path === '/categories' || c.path === '/shop'], ['/looks', 'match', 'แมตช์ชุด', /^\/(looks|match)/.test(c.path)], ['/cart', 'orders', 'ตะกร้า', c.path === '/cart'], ['/account', 'user', 'ฉัน', /^\/(account|login|register|order)/.test(c.path)]].map(([h, pic, n, on]) => html`<a href="${h}" ${on ? raw('aria-current="page"') : ''}>${icon(pic)}<span>${n}</span>${pic === 'orders' ? html`<b class="ic__n" data-cart-count ${c.cartCount ? '' : 'hidden'}>${num(c.cartCount)}</b>` : ''}</a>`)}</nav>`;
 };
-const footer = (c, credits) => html`<footer class="foot"><div class="container"><div class="foot__cols">
+const footer = (c) => html`<footer class="foot"><div class="container"><div class="foot__cols">
 <div class="foot__shop"><p class="mark">${c.cfg.name}</p><p>${c.cfg.address}</p><p>${c.cfg.phone}<br>${c.cfg.email}</p></div>
 <nav aria-label="ช่วยเหลือ"><h2>ช่วยเหลือ</h2><a href="/track">ติดตามออเดอร์</a><a href="/help#shipping">การจัดส่ง</a><a href="/help#payment">การชำระเงิน</a><a href="/help#returns">การคืนสินค้า</a></nav>
 <nav aria-label="บัญชี"><h2>บัญชี</h2><a href="/account">ออเดอร์ของฉัน</a><a href="/account/wishlist">รายการที่ชอบ</a><a href="/account/addresses">ที่อยู่จัดส่ง</a><a href="/coupons">โค้ดส่วนลด</a></nav>
-</div><p class="foot__legal">ร้านสมมติสำหรับสาธิตระบบ ไม่มีการขาย เก็บเงิน หรือส่งของจริง</p>${credits?.length ? html`<p class="foot__legal" data-credits>ภาพถ่ายจาก Unsplash โดย ${credits.map((k, i) => html`${i ? ', ' : ''}<a href="${k.url}">${k.text}</a>`)}</p>` : ''}</div></footer>`;
+</div></div></footer>`;
 
 export const flashBar = (flash) => (flash ? html`<div class="flash flash--${flash.kind}" role="status"><div class="container">${flash.message}</div></div>` : '');
-function shopShell(c, { flash, credits }, body) {
+function shopShell(c, { flash }, body) {
   const s = c.cfg, band = s.open ? s.announce : s.closed_note;
-  return html`${band ? html`<p class="band ${s.open ? '' : 'band--closed'}"><a href="/help#shipping">${band}</a></p>` : ''}${bar(c)}${flashBar(flash)}<main id="main">${body}</main>${footer(c, credits)}${tabbar(c)}${c.user ? leaveSheet(c, 'ของในตะกร้ายังอยู่ เข้าสู่ระบบครั้งหน้าก็ซื้อต่อได้') : ''}`;
+  return html`${band ? html`<p class="band ${s.open ? '' : 'band--closed'}"><a href="/help#shipping">${band}</a></p>` : ''}${bar(c)}${flashBar(flash)}<main id="main">${body}</main>${footer(c)}${tabbar(c)}${c.user ? leaveSheet(c, 'ของในตะกร้ายังอยู่ เข้าสู่ระบบครั้งหน้าก็ซื้อต่อได้') : ''}`;
 }
 
 export const FONTS = 'https://fonts.googleapis.com/css2?family=Anuphan:wght@400..700&family=Maitree:wght@600;700&display=swap';

@@ -3,9 +3,9 @@ import { html, raw, num, baht, date, datetime } from '../../lib/html.js';
 import { HttpError } from '../../lib/http.js';
 import { int } from '../../lib/input.js';
 import { READY, shipBy } from '../../lib/work.js';
-import { moveOrder, setAddress, validateAddress, refundOrder, returnable, event, canMove, ShopError, METHODS, CHANNELS, EVENTS, SHIP, REASONS, RETURN_STATUS } from '../../lib/store.js';
+import { closesAt, moveOrder, setAddress, validateAddress, refundOrder, returnable, event, canMove, ShopError, METHODS, CHANNELS, EVENTS, SHIP, REASONS, RETURN_STATUS } from '../../lib/store.js';
 import { csrf, field, sizeName } from '../../views/layout.js';
-import { show, head, badge, payBadge, tag, thumb, select, mail } from '../../views/admin.js';
+import { show, head, stateBadge, payBadge, tag, thumb, select, mail, NO_MAIL } from '../../views/admin.js';
 import { icon } from '../../views/icons.js';
 import { totals } from '../checkout.js';
 
@@ -14,6 +14,7 @@ export const returnItems = (db, id) => db.all('SELECT x.*, i.name, i.size, i.col
 
 export default function ({ get, post }, db) {
   const load = (c) => { const o = db.get(`SELECT o.*, ${READY} ready FROM orders o WHERE o.number = ?`, c.params.number); if (!o) throw new HttpError(404, 'ไม่พบออเดอร์นี้'); return o; };
+  const noMail = (o) => o.email.endsWith(NO_MAIL);
   const url = (o, tail = '') => `/admin/orders/${o.number}${tail}`;
 
   // bad: ค่าที่กรอกผิดในฟอร์มที่อยู่ จะเปิดฟอร์มค้างไว้พร้อมค่าที่พิมพ์
@@ -28,15 +29,15 @@ export default function ({ get, post }, db) {
     const next = {
       pending: () => html`<h2>รอลูกค้าชำระเงิน</h2><p>${METHODS[o.method]} ยอด <b>${baht(o.total)}</b> ถ้าไม่ชำระในเวลาที่กำหนด ระบบยกเลิกและคืนของเข้าสต็อกให้เอง</p>${money ? form('/status', html`<input type="hidden" name="paid" value="1"><button class="btn" name="to" value="processing" type="submit">ได้รับเงินแล้ว บันทึกเอง</button>`) : ''}`,
       review: () => html`<h2>ตรวจสลิป${waiting ? html` <span class="muted">เหลืออีก ${num(waiting)} ใบหลังจากนี้</span>` : ''}</h2><div class="slipcheck">${slip ? html`<a class="slipcheck__pic" href="${url(o, '/slip')}" target="_blank" rel="noopener"><img src="${url(o, '/slip')}" alt="สลิปที่ลูกค้าแนบมา กดเพื่อดูขนาดเต็ม"></a>` : ''}<div class="slipcheck__do"><dl class="facts2"><div><dt>ยอดที่ต้องได้รับ</dt><dd class="big">${baht(o.total)}</dd></div><div><dt>เข้าบัญชี</dt><dd>${c.cfg.bank} ${c.cfg.bank_no}<br>${c.cfg.bank_name}</dd></div>${slip ? html`<div><dt>ส่งมาเมื่อ</dt><dd>${datetime(slip.at)}</dd></div>` : ''}</dl><p class="muted">เปิดแอปธนาคารเทียบยอดก่อนยืนยัน รูปสลิปปลอมกันได้ยาก</p>${money ? form('/status', html`<button class="btn btn--primary" name="to" value="processing" type="submit">${icon('check')}เงินเข้าแล้ว ยืนยันสลิป</button><button class="btn" name="to" value="pending" type="submit">สลิปไม่ถูกต้อง ให้ส่งใหม่</button>`) : html`<p>รอผู้จัดการตรวจสลิป</p>`}</div></div>`,
-      processing: () => html`<h2>แพ็กและส่ง</h2><p>${shipBy(db, o.ready) < Date.now() ? html`<b class="late">เลยกำหนดส่งแล้ว ควรส่งตั้งแต่ ${date(shipBy(db, o.ready))}</b>` : html`ส่งภายใน <b>${date(shipBy(db, o.ready))}</b>`}${o.method === 'cod' ? html` เก็บเงินปลายทาง <b>${baht(o.total)}</b>` : ''}</p>${form('/print', html`<button class="btn" name="type" value="label" type="submit" formtarget="_blank">${icon('print')}${o.printed_at ? 'พิมพ์ใบปะหน้าอีกครั้ง' : 'พิมพ์ใบปะหน้า'}</button><button class="btn" name="type" value="slip" type="submit" formtarget="_blank">พิมพ์ใบแพ็ก</button>`, 'act act--row')}${form('/status', html`<div class="pair">${field('tracking', 'เลขพัสดุ', { attrs: 'maxlength="40" autocomplete="off"' })}${select('carrier', 'ขนส่ง', carriers, o.carrier)}</div><button class="btn btn--primary" name="to" value="shipped" type="submit">${icon('truck')}แจ้งจัดส่ง</button>`)}`,
-      shipped: () => html`<h2>ของอยู่ระหว่างทาง</h2><p>${o.carrier || 'ขนส่ง'} เลขพัสดุ <b class="num">${o.tracking}</b></p>${form('/status', html`<button class="btn btn--primary" name="to" value="delivered" type="submit">${icon('check')}ลูกค้าได้รับแล้ว${o.method === 'cod' ? ' และเก็บเงินแล้ว' : ''}</button>`)}`,
+      processing: () => html`<h2>แพ็กและส่ง</h2><p>${shipBy(db, o.ready) < Date.now() ? html`<b class="late">เลยกำหนดส่งแล้ว ควรส่งตั้งแต่ ${date(shipBy(db, o.ready))}</b>` : html`ส่งภายใน <b>${date(shipBy(db, o.ready))}</b>`}${o.method === 'cod' ? html` เก็บเงินปลายทาง <b>${baht(o.total)}</b>` : ''}</p>${form('/print', html`<button class="btn" name="type" value="label" type="submit" formtarget="_blank">${icon('print')}${o.printed_at ? 'พิมพ์ใบปะหน้าอีกครั้ง' : 'พิมพ์ใบปะหน้า'}</button><button class="btn" name="type" value="slip" type="submit" formtarget="_blank">พิมพ์ใบแพ็กสินค้า</button>`, 'act act--row')}${form('/status', html`<div class="pair">${field('tracking', 'เลขพัสดุ', { attrs: 'maxlength="40" autocomplete="off"' })}${select('carrier', 'ขนส่ง', carriers, o.carrier)}</div><button class="btn btn--primary" name="to" value="shipped" type="submit">${icon('truck')}แจ้งจัดส่ง</button>`)}`,
+      shipped: () => html`<h2>ของอยู่ระหว่างทาง</h2><p>${o.carrier || 'ขนส่ง'} เลขพัสดุ <b class="num">${o.tracking}</b></p>${noMail(o) ? html`<p>ออเดอร์นี้ไม่มีอีเมล ลูกค้าเข้ามายืนยันเองไม่ได้ เมื่อลูกค้าแจ้งว่าได้ของแล้วให้ร้านบันทึกแทน</p>${form('/status', html`<button class="btn btn--primary" name="to" value="delivered" type="submit">${icon('check')}ลูกค้าแจ้งว่าได้รับแล้ว${o.method === 'cod' ? ' และจ่ายเงินแล้ว' : ''}</button>`)}` : html`<p>รอลูกค้ากด “ได้รับสินค้าแล้ว” ในหน้าออเดอร์${o.method === 'cod' ? ' แล้วระบบจะบันทึกว่าเก็บเงินปลายทางแล้วให้' : ''}</p>`}<p class="muted">ถ้าไม่มีใครกด ระบบปิดออเดอร์ให้เองวันที่ ${date(closesAt(db, o.id))} ถ้าพัสดุตีกลับให้ยกเลิกก่อนวันนั้น</p>`,
       delivered: () => html`<h2>ส่งถึงลูกค้าแล้ว</h2><p>${o.carrier || 'ขนส่ง'} เลขพัสดุ <b class="num">${o.tracking || 'ไม่ระบุ'}</b> ออเดอร์นี้เสร็จเรียบร้อย</p>`,
       cancelled: () => html`<h2>ออเดอร์นี้ถูกยกเลิก</h2><p>ของกลับเข้าสต็อกแล้ว${o.refunded ? ` และบันทึกว่าคืนเงิน ${baht(o.refunded)}` : ''}</p>`,
     }[o.status]();
     const events = [...db.all('SELECT e.*, u.name who, u.role FROM order_events e LEFT JOIN users u ON u.id = e.user_id WHERE order_id = ?', o.id).map((e, i) => ({ ...e, title: e.status === 'pending' && i === 0 ? 'ลูกค้าสั่งซื้อ' : EVENTS[e.status] || e.status })), ...db.all('SELECT n.*, u.name who FROM order_notes n LEFT JOIN users u ON u.id = n.user_id WHERE order_id = ?', o.id).map((n) => ({ ...n, title: 'โน้ตในร้าน', note: n.body, team: true }))].sort((a, b) => b.at - a.at || b.id - a.id);
     const canRefund = money && ['shipped', 'delivered'].includes(o.status) && ['paid', 'partial'].includes(o.payment), left = canRefund ? returnable(db, o.id) : [], editable = ['pending', 'review', 'processing'].includes(o.status);
     const a = bad?.v || o, f = (n, l, x = {}) => field(n, l, { value: a[n], error: bad?.errors[n], ...x });
-    show(c, o.number, html`${head(o.number, { back: ['/admin/orders', 'ออเดอร์ทั้งหมด'], after: html`<span class="tags">${badge(o.status)}${payBadge(o.payment)}</span>`, note: `${datetime(o.created_at)} จาก ${CHANNELS[o.channel]}` })}${steps}
+    show(c, o.number, html`${head(o.number, { back: ['/admin/orders', 'ออเดอร์ทั้งหมด'], after: html`<span class="tags">${stateBadge(db, o)}${payBadge(o.payment)}</span>`, note: `${datetime(o.created_at)} จาก ${CHANNELS[o.channel]}` })}${steps}
 <div class="split split--order"><div class="stack"><section class="card card--next">${next}</section>
 ${rets.length ? html`<section class="card"><h2>คืนสินค้า</h2><ul class="mini">${rets.map((r) => html`<li><span class="mini__what">${money ? html`<a href="/admin/returns/${r.id}">${REASONS[r.reason]}</a>` : REASONS[r.reason]}<span class="muted">${date(r.created_at)}</span></span>${tag({ requested: 'pink', approved: 'butter', refunded: 'moss', rejected: 'plain' }[r.status], RETURN_STATUS[r.status])}<b class="num">${r.amount ? baht(r.amount) : ''}</b></li>`)}</ul></section>` : ''}
 <section class="card"><h2>สินค้า</h2><ul class="goods">${items.map((i) => html`<li>${thumb(i.image, 'thumb--big')}<span class="goods__what">${i.product_id && c.can('products') ? html`<a href="/admin/products/${i.product_id}">${i.name}</a>` : html`<b>${i.name}</b>`}<span class="muted">${i.color}, ${sizeName(i.size)}${i.sku ? `, ${i.sku}` : ''}</span></span><span class="num">${baht(i.price)} x ${num(i.qty)}</span><b class="num">${baht(i.price * i.qty)}</b></li>`)}</ul><div class="goods__sum">${totals(o)}</div>${o.note ? html`<p class="quote"><b>ลูกค้าฝากไว้</b> ${o.note}</p>` : ''}
@@ -53,12 +54,14 @@ ${money && canMove(o.status, 'cancelled') ? html`<section class="card card--quie
 
   post('orders', '/admin/orders/:number/status', (c) => {
     const o = load(c), to = c.f('to', 12), was = o.status, byHand = to === 'processing' && was === 'pending';
-    // คนแพ็กแจ้งส่งและแจ้งได้รับได้ เรื่องเงินต้องเป็นผู้จัดการขึ้นไป
+    // ลูกค้าเป็นคนยืนยันรับของเอง ยกเว้นออเดอร์ที่ไม่มีอีเมล ซึ่งลูกค้าเปิดหน้าออเดอร์ไม่ได้
+    if (to === 'delivered' && !noMail(o)) throw new ShopError('รอลูกค้ากดยืนยันรับสินค้าเอง ร้านกดแทนไม่ได้');
+    // คนแพ็กแจ้งส่งได้ เรื่องเงินต้องเป็นผู้จัดการขึ้นไป
     if (!['shipped', 'delivered'].includes(to) && !c.can('money')) throw new HttpError(403, 'การยืนยันเงินและยกเลิกออเดอร์ ให้ผู้จัดการเป็นคนทำ');
     if (byHand && c.f('paid') !== '1') throw new ShopError('ออเดอร์นี้ยังรอลูกค้าชำระเงิน');
     const note = { processing: byHand ? 'ร้านได้รับเงินแล้ว' : 'ร้านตรวจสลิปแล้ว', pending: 'สลิปไม่ถูกต้อง กรุณาส่งใหม่', cancelled: c.f('note', 200) || (was === 'shipped' ? 'พัสดุตีกลับ' : 'ร้านยกเลิก') }[to] || '';
     const carrier = c.f('carrier', 40);
-    moveOrder(db, o.id, to, { note, userId: c.user.id, ...(to === 'shipped' ? { tracking: c.f('tracking', 40).toUpperCase(), carrier: c.cfg.carrierList.includes(carrier) ? carrier : '' } : {}) });
+    moveOrder(db, o.id, to, { note: to === 'delivered' ? 'ลูกค้าแจ้งร้านว่าได้รับแล้ว' : note, userId: c.user.id, ...(to === 'shipped' ? { tracking: c.f('tracking', 40).toUpperCase(), carrier: c.cfg.carrierList.includes(carrier) ? carrier : '' } : {}) });
     c.log({ processing: byHand ? 'บันทึกว่าได้รับเงิน' : 'ยืนยันสลิป', pending: 'ตีกลับสลิป', shipped: 'แจ้งจัดส่ง', delivered: 'บันทึกว่าลูกค้าได้รับแล้ว', cancelled: 'ยกเลิกออเดอร์' }[to], o.number, url(o));
     if (was === 'review' && to !== 'cancelled') {
       const next = db.get("SELECT number FROM orders o WHERE status = 'review' ORDER BY created_at, id LIMIT 1");

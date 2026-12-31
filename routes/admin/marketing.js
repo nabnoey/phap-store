@@ -1,4 +1,6 @@
 // คูปองและรีวิว
+import { shotsOf } from '../../lib/reviews.js';
+import { shots } from '../../views/reviews.js';
 import { html, num, baht, date } from '../../lib/html.js';
 import { HttpError } from '../../lib/http.js';
 import { ask, oneOf, pageAt, linker, int, fromIso, isoDay } from '../../lib/input.js';
@@ -42,9 +44,9 @@ export default function ({ get, post }, db) {
   const SHOW = { '': ['ยังไม่ตอบ', "r.reply = '' AND r.hidden = 0"], all: ['ทั้งหมด', '1'], low: ['ไม่เกิน 3 คะแนน', 'r.rating <= 3'], fit: ['ไซซ์ไม่พอดี', "r.fit IN ('small', 'large')"], hidden: ['ซ่อนอยู่', 'r.hidden = 1'] };
   get('marketing', '/admin/reviews', (c) => {
     const s = oneOf(ask(c, 'show'), SHOW), to = linker('/admin/reviews', { show: s }), count = (k) => db.get(`SELECT COUNT(*) n FROM reviews r WHERE ${SHOW[k][1]}`).n, [at, pages] = pageAt(c, count(s), 20);
-    const rs = db.all(`SELECT r.*, u.name, u.email, p.name product, p.slug, p.image FROM reviews r JOIN users u ON u.id = r.user_id JOIN products p ON p.id = r.product_id WHERE ${SHOW[s][1]} ORDER BY r.created_at DESC LIMIT 20 OFFSET ?`, (at - 1) * 20), avg = db.get('SELECT AVG(rating) a, COUNT(*) n FROM reviews WHERE hidden = 0');
-    show(c, 'รีวิว', html`${head('รีวิว', { note: avg.n ? `เฉลี่ย ${avg.a.toFixed(1)} เต็ม 5 จาก ${num(avg.n)} รีวิวที่แสดงอยู่` : '' })}<section class="card card--list">${tabs('กลุ่มรีวิว', Object.entries(SHOW).map(([k, [n]]) => [to({ show: k }), n, count(k), k === s]))}
-${rs.length ? html`<ul class="revs">${rs.map((r) => html`<li>${thumb(r.image, 'thumb--big')}<div class="revs__body"><p class="revs__top"><b>${num(r.rating)} เต็ม 5</b>${r.rating <= 3 ? tag('pink', 'ควรตอบก่อน') : ''}${r.fit === 'small' || r.fit === 'large' ? tag('butter', `ไซซ์${FITS[r.fit]}`) : ''}${r.hidden ? tag('plain', 'ซ่อนอยู่') : ''}<a href="/p/${r.slug}#reviews">${r.product}</a><span class="muted">${r.name} ${date(r.created_at)}</span></p><p class="revs__say">${r.body}</p>
+    const rs = db.all(`SELECT r.*, u.name, u.email, p.name product, p.slug, p.image FROM reviews r JOIN users u ON u.id = r.user_id JOIN products p ON p.id = r.product_id WHERE ${SHOW[s][1]} ORDER BY r.created_at DESC LIMIT 20 OFFSET ?`, (at - 1) * 20), avg = db.get('SELECT AVG(rating) a, COUNT(rating) n FROM reviews WHERE hidden = 0'), media = shotsOf(db, rs.map((r) => r.id));
+    show(c, 'รีวิว', html`${head('รีวิว', { note: avg.a ? `เฉลี่ย ${avg.a.toFixed(1)} เต็ม 5 จาก ${num(avg.n)} รีวิวที่แสดงอยู่` : '' })}<section class="card card--list">${tabs('กลุ่มรีวิว', Object.entries(SHOW).map(([k, [n]]) => [to({ show: k }), n, count(k), k === s]))}
+${rs.length ? html`<ul class="revs">${rs.map((r) => html`<li>${thumb(r.image, 'thumb--big')}<div class="revs__body"><p class="revs__top"><b>${r.rating ? `${num(r.rating)} เต็ม 5` : 'ไม่ได้ให้ดาว'}</b>${r.rating && r.rating <= 3 ? tag('pink', 'ควรตอบก่อน') : ''}${r.fit === 'small' || r.fit === 'large' ? tag('butter', `ไซซ์${FITS[r.fit]}`) : ''}${r.hidden ? tag('plain', 'ซ่อนอยู่') : ''}<a href="/p/${r.slug}#reviews">${r.product}</a><span class="muted">${r.name} ${date(r.created_at)}</span></p>${r.body ? html`<p class="revs__say">${r.body}</p>` : ''}${shots(media.get(r.id), r.name)}
 <form class="act" method="post" action="/admin/reviews/${r.id}">${csrf(c)}<label class="visually-hidden" for="r${r.id}">คำตอบถึง ${r.name}</label><textarea id="r${r.id}" name="reply" rows="2" maxlength="500" placeholder="ตอบในนามร้าน">${r.reply}</textarea><div class="act act--row"><button class="btn btn--small" name="do" value="reply" type="submit">${icon('chat')}${r.reply ? 'แก้คำตอบ' : 'ตอบ'}</button><button class="link" name="do" value="hide" type="submit">${r.hidden ? 'แสดงในหน้าร้าน' : 'ซ่อนจากหน้าร้าน'}</button></div></form></div></li>`)}</ul>${pager(c, at, pages)}` : empty('reviews', s === '' ? 'ตอบครบทุกรีวิวแล้ว' : 'ไม่มีรีวิวในกลุ่มนี้', 'ลูกค้าเขียนรีวิวได้หลังได้รับของแล้ว')}</section>`);
   });
   post('marketing', '/admin/reviews/:id', (c) => {
