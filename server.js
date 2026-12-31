@@ -114,8 +114,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const at = hosting(process.env, root), file = path.join(at.dir, 'shop.db'), db = openDb(file);
     if (!db.get('SELECT COUNT(*) n FROM products').n) await seed(db);
     if (at.open) await lockDemoAccounts(db, JSON.parse(fs.readFileSync(path.join(root, 'demo-accounts.json'), 'utf8')), process.env.ADMIN_PASSWORD);
-    // ลบบัญชีที่ใช้ทดสอบบนเว็บจริงครั้งเดียว ลบเสร็จแล้วเอาสองบรรทัดนี้ออก
-    if (db.run("DELETE FROM users WHERE email = 'keep-675957@example.com' AND role = 'customer' AND NOT EXISTS (SELECT 1 FROM orders WHERE user_id = users.id)").changes) console.log('ลบบัญชีทดสอบแล้ว');
     // ที่เก็บต้องเขียนได้จริงก่อนเปิดร้าน ไม่อย่างนั้นขายไปทั้งวันแล้วข้อมูลหายโดยไม่มีใครรู้
     let lost = 0; if (at.copies && !(await syncNow(file)) && !(await syncNow(file))) throw new HostError('ส่งข้อมูลไปที่เก็บสำเนาไม่ได้ จึงยังไม่เปิดร้าน ตรวจว่ากุญแจอนุญาตให้เขียนไฟล์ และที่เก็บยังไม่เต็ม แล้ว deploy ใหม่');
     if (at.copies) setInterval(async () => { if (await syncNow(file)) lost = 0; else if (!lost) { lost = Date.now(); console.error('ส่งข้อมูลไปที่เก็บสำเนาไม่ได้'); } }, 12e4).unref();
