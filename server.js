@@ -127,6 +127,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (!at.lasting) console.log('ข้อมูลเก็บชั่วคราว ร้านจะกลับเป็นข้อมูลตัวอย่างทุกครั้งที่เครื่องรีสตาร์ต');
     at.mail = mailer(process.env, at);
     const srv = createApp(db, at).listen(at.port, at.host, () => console.log(at.open ? `ร้านเปิดแล้วที่พอร์ต ${at.port} ข้อมูลอยู่ที่ ${at.dir}` : `ร้านเปิดที่ http://localhost:${at.port}`));
+    at.mail?.hello?.().then(() => console.log('ตัวส่งอีเมลพร้อม'), (e) => console.error('ตัวส่งอีเมลยังใช้ไม่ได้:', e.message));
     // โฮสต์สั่งปิดตอนอัปเดตร้าน ปิดฐานข้อมูลให้เรียบร้อยก่อนออก
     for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { srv.close(); srv.closeAllConnections(); close(); process.exit(0); });
   } catch (e) { if (!(e instanceof HostError)) throw e; console.error(e.message); process.exit(1); }

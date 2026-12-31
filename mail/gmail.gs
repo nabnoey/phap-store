@@ -1,12 +1,12 @@
-// วางทั้งไฟล์นี้ใน script.google.com แล้วแก้ 2 บรรทัดแรก ดูวิธีใน DEPLOY.md ข้อ "ลืมรหัสผ่าน"
-const KEY = 'วางค่า MAIL_KEY จาก Render ตรงนี้';
+// วางทั้งไฟล์นี้ใน script.google.com แล้ว Deploy เป็น Web app ดูวิธีใน DEPLOY.md ข้อ "ลืมรหัสผ่าน"
 const SHOP = 'https://phap-store.onrender.com';
 
 // ส่งได้แค่อีเมลตั้งรหัสใหม่ที่ลิงก์กลับมาร้านนี้ ต่อให้กุญแจหลุด ก็เอา Gmail ไปส่งเรื่องอื่นไม่ได้
 function doPost(e) {
   try {
     const m = JSON.parse(e.postData.contents);
-    if (KEY.length < 16 || KEY.includes('MAIL_KEY') || m.key !== KEY) return reply({ ok: false, error: 'กุญแจไม่ตรง' });
+    if (!paired(m.key)) return reply({ ok: false, error: 'กุญแจไม่ตรง ถ้าเปลี่ยน MAIL_KEY ให้กด Run ฟังก์ชัน forgetKey หนึ่งครั้ง' });
+    if (m.hello) return reply({ ok: true });
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(m.to || '')) return reply({ ok: false, error: 'อีเมลไม่ถูกต้อง' });
     if (!/^[A-Za-z0-9_-]{40,60}$/.test(String(m.link || '').replace(SHOP + '/reset/', ''))) return reply({ ok: false, error: 'ลิงก์ไม่ใช่ของร้านนี้ ตรวจบรรทัด SHOP' });
     if (MailApp.getRemainingDailyQuota() < 1) return reply({ ok: false, error: 'วันนี้ส่งครบโควตา Gmail แล้ว' });
@@ -21,5 +21,14 @@ function doPost(e) {
 }
 function reply(x) { return ContentService.createTextOutput(JSON.stringify(x)).setMimeType(ContentService.MimeType.JSON); }
 
-// กด Run ฟังก์ชันนี้หนึ่งครั้งเพื่ออนุญาตให้ส่งอีเมล จะได้อีเมลทดสอบถึงตัวเอง
-function test() { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'ทดสอบจากร้านพับ', 'ส่งอีเมลได้แล้ว'); }
+// จับคู่กับร้านที่ทักมาครั้งแรก หลังจากนั้นต้องใช้กุญแจเดิมเท่านั้น จึงไม่ต้องคัดลอกกุญแจเอง
+function paired(key) {
+  if (typeof key !== 'string' || key.length < 16) return false;
+  const lock = LockService.getScriptLock(); lock.waitLock(5000);
+  try {
+    const props = PropertiesService.getScriptProperties(), mine = props.getProperty('KEY');
+    if (!mine) props.setProperty('KEY', key);
+    return !mine || mine === key;
+  } finally { lock.releaseLock(); }
+}
+function forgetKey() { PropertiesService.getScriptProperties().deleteProperty('KEY'); }

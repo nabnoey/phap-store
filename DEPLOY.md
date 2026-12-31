@@ -48,10 +48,10 @@
 ฟรี ไม่ใช้บัตร ส่งได้วันละ 100 ฉบับ ลูกค้าจะเห็นชื่อผู้ส่งเป็น "พับ" จากที่อยู่ Gmail ที่ใช้ทำขั้นตอนนี้ ใช้บัญชีที่ไม่ใช่ส่วนตัวได้ยิ่งดี
 
 1. เข้า [script.google.com](https://script.google.com) กด **New project** ลบของเดิม แล้ววางทั้งไฟล์ `mail/gmail.gs`
-2. ที่ Render > Environment คัดลอกค่า `MAIL_KEY` ไปวางในบรรทัด `KEY`
-3. เลือกฟังก์ชัน `test` กด **Run** แล้วอนุญาต จะได้อีเมลทดสอบถึงตัวเอง
-4. กด **Deploy > New deployment** เลือกชนิด **Web app** ตั้ง Execute as เป็น **Me** และ Who has access เป็น **Anyone** แล้วกด Deploy
-5. คัดลอก Web app URL (ลงท้าย `/exec`) ไปเพิ่มใน Render > Environment ชื่อ `MAIL_URL` แล้วบันทึก
+2. กด **Deploy > New deployment** เลือกชนิด **Web app** ตั้ง Execute as เป็น **Me** และ Who has access เป็น **Anyone** กด Deploy แล้วอนุญาตให้ส่งอีเมล
+3. คัดลอก Web app URL (ลงท้าย `/exec`) ไปเพิ่มใน Render > Environment ชื่อ `MAIL_URL` แล้วบันทึก
+
+ร้านกับสคริปต์จับคู่กันเองตอนร้านเปิดครั้งแรก ใน Logs จะขึ้นว่า "ตัวส่งอีเมลพร้อม"
 
 ถ้าส่งไม่ได้ เหตุผลอยู่ใน Logs ของ Render แก้ไฟล์ใน Apps Script แล้วต้องกด **Deploy > Manage deployments > แก้ไข > New version** ด้วย
 

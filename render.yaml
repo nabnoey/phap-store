@@ -14,7 +14,7 @@ services:
       # ปุ่ม "ดูหน้าร้าน" ในหลังร้านพาไปที่นี่ เปลี่ยนเป็นที่อยู่ของ Vercel ถ้าแยกหน้าบ้าน
       - key: SITE_URL
         value: https://phap-store.onrender.com
-      # กุญแจของตัวส่งอีเมล Render สุ่มให้ คัดลอกไปวางใน mail/gmail.gs แล้วเพิ่ม MAIL_URL เองตาม DEPLOY.md
+      # กุญแจของตัวส่งอีเมล Render สุ่มให้และใช้จับคู่เอง เหลือเพิ่ม MAIL_URL ตาม DEPLOY.md
       - key: MAIL_KEY
         generateValue: true
       # อยากให้ข้อมูลไม่หายตอนร้านหลับ เพิ่ม BACKUP_ สี่ตัวในหน้า Environment ตาม DEPLOY.md ข้อ 3
