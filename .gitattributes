@@ -1,0 +1,4 @@
+# ไฟล์ที่รันใน Linux ต้องขึ้นบรรทัดแบบ LF เสมอ
+*.sh text eol=lf
+Dockerfile text eol=lf
+litestream.yml text eol=lf

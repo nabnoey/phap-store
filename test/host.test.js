@@ -3,17 +3,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { shop, acc } from './helpers.js';
-import { hosting, ipOf, lockDemoAccounts, HostError } from '../lib/host.js';
+import { handKey, handoff, hosting, ipOf, lockDemoAccounts, HostError } from '../lib/host.js';
 
 const x = shop(), { client, as, count } = x, root = path.join(import.meta.dirname, '..'), GOOD = 'a-long-owner-pass';
 
 test('ค่าจากโฮสต์: ในเครื่องเหมือนเดิม บน Render แบบฟรีรู้ว่าข้อมูลอยู่ไม่ถาวร', () => {
   const home = hosting({}, '/app'); assert.deepEqual([home.host, home.port, home.open, home.secure, home.dir, home.lasting, home.ipHeaders.length], ['127.0.0.1', 3000, false, false, path.join('/app', 'data'), true, 0]);
-  const r = hosting({ RENDER: 'true', HOST: '0.0.0.0', PORT: '10000', SECURE_COOKIE: '1', SITE_URL: 'https://shop.example/x' }, '/app'); assert.deepEqual([r.host, r.port, r.open, r.secure, r.lasting, r.site, r.ipHeaders[0]], ['0.0.0.0', 10000, true, true, false, 'https://shop.example', 'x-vercel-forwarded-for']); assert.equal(hosting({ RENDER: 'true', DATA_DIR: '/disk' }, '/app').lasting, true); assert.equal(hosting({ SITE_URL: 'ผิด' }, '/app').site, '');
+  const r = hosting({ RENDER: 'true', HOST: '0.0.0.0', PORT: '10000', SECURE_COOKIE: '1', SITE_URL: 'https://shop.example/x' }, '/app'); assert.deepEqual([r.host, r.port, r.open, r.secure, r.lasting, r.site, r.ipHeaders[0]], ['0.0.0.0', 10000, true, true, false, 'https://shop.example', 'x-vercel-forwarded-for']); assert.equal(hosting({ RENDER: 'true', DATA_DIR: '/disk' }, '/app').lasting, true); assert.equal(hosting({ RENDER: 'true', BACKUP_BUCKET: 'b' }, '/app').lasting, true); assert.equal(hosting({ SITE_URL: 'ผิด' }, '/app').site, '');
 });
 test('หมายเลขเครื่องลูกค้า: เชื่อหัวข้อของพร็อกซีเฉพาะตอนที่ตั้งไว้ และเรียงตามที่ใกล้ลูกค้าที่สุด', () => {
   const req = { headers: { 'cf-connecting-ip': '9.9.9.9', 'x-forwarded-for': '1.1.1.1, 2.2.2.2' }, socket: { remoteAddress: '10.0.0.1' } }, all = hosting({ RENDER: 'true' }, '/').ipHeaders; assert.equal(ipOf(req), '10.0.0.1'); assert.equal(ipOf(req, all), '9.9.9.9'); assert.equal(ipOf({ ...req, headers: { ...req.headers, 'x-vercel-forwarded-for': '7.7.7.7' } }, all), '7.7.7.7'); assert.equal(ipOf(req, ['x-forwarded-for']), '2.2.2.2'); assert.equal(ipOf({ ...req, headers: {} }, all), '10.0.0.1');
@@ -42,4 +43,11 @@ test('เปิดจริงแบบบนโฮสต์: ไม่มีร
   const up = async (p) => { for (let i = 0; i < 150; i += 1) { try { if ((await fetch(`http://127.0.0.2:${port}/healthz`)).ok) return; } catch { /* ยังไม่เปิด */ } await new Promise((r) => setTimeout(r, 100)); } assert.fail(p.said); };
   let p = run({ ADMIN_PASSWORD: GOOD }); await up(p); const r = await fetch(`http://127.0.0.2:${port}/`); assert.equal(r.status, 200); assert.match(r.headers.get('set-cookie'), /; Secure/); assert.match(p.said, new RegExp(`พอร์ต ${port}`)); assert.ok(!p.said.includes(GOOD), 'ไม่พิมพ์รหัสลงบันทึก'); p.kill(); await p.gone; const read = () => { const d = new DatabaseSync(path.join(dir, 'shop.db')), n = d.prepare('SELECT MIN(created_at) a, COUNT(*) n FROM orders').get(); d.close(); return `${n.a} ${n.n}`; }, was = read();
   p = run({}); await up(p); p.kill(); await p.gone; assert.equal(read(), was, 'เปิดใหม่ใช้ข้อมูลเดิม และไม่ต้องมีรหัสในตัวแปรแล้วก็ได้'); fs.rmSync(dir, { recursive: true, force: true });
+});
+test('ส่งต่อให้เครื่องใหม่: ต้องมีกุญแจ หยุดก่อนแล้วค่อยตอบ และระหว่างนั้นไม่รับงาน', async () => {
+  const key = handKey({ BACKUP_KEY: 'secret' }); assert.equal(key.length, 64); assert.equal(handKey({}), ''); let stopped = 0, saves = false; const gate = handoff(key, () => new Promise((r) => setTimeout(() => r(saves), 100)), () => { stopped += 1; }), srv = http.createServer((q, r) => { if (!gate(q, r)) r.end('shop'); }); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const at = `http://127.0.0.1:${srv.address().port}`, go = async (p, method = 'GET', k = '') => { const r = await fetch(at + p, { method, headers: k ? { 'x-handoff': k } : {} }); return [r.status, await r.text()]; };
+  assert.equal((await go('/handoff', 'POST'))[0], 404); assert.equal((await go('/handoff', 'POST', 'x'.repeat(64)))[0], 404); assert.equal(stopped, 0); assert.deepEqual(await go('/handoff', 'GET', key), [200, 'open']); assert.deepEqual(await go('/'), [200, 'shop']);
+  assert.deepEqual(await go('/handoff', 'POST', key), [503, 'not saved']); assert.equal(stopped, 0); assert.deepEqual(await go('/'), [200, 'shop'], 'ส่งข้อมูลไม่สำเร็จ เครื่องเก่าขายต่อ'); saves = true;
+  const ask = go('/handoff', 'POST', key); await new Promise((r) => setTimeout(r, 50)); const [busy, page] = await go('/cart'); assert.equal(busy, 503); assert.match(page, /กำลังอัปเดตร้าน/); assert.deepEqual(await go('/healthz'), [200, 'ok']); assert.equal(stopped, 0, 'ยังส่งไม่ครบ ยังไม่ปิดฐานข้อมูล'); assert.deepEqual(await ask, [200, 'saved']); assert.equal(stopped, 1); assert.equal((await go('/cart'))[0], 503); await go('/handoff', 'POST', key); assert.equal(stopped, 1, 'ขอซ้ำไม่หยุดซ้ำ'); srv.closeAllConnections(); srv.close();
+  const off = handoff('', () => assert.fail(), () => assert.fail()); assert.equal(off({ url: '/handoff', method: 'POST', headers: {} }, {}), false, 'ไม่ได้ตั้งที่เก็บสำเนา ไม่มีช่องนี้');
 });

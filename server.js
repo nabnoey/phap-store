@@ -9,10 +9,10 @@ import { createSession, findSession, cleanup } from './lib/auth.js';
 import { cartCount, closeShipped, expirePending, ShopError } from './lib/store.js';
 import { cfg } from './lib/settings.js';
 import { allowed, roleOf } from './lib/staff.js';
-import { HostError, hosting, ipOf, lockDemoAccounts, ownPage } from './lib/host.js';
+import { handoff, HostError, hosting, ipOf, lockDemoAccounts, ownPage, syncNow } from './lib/host.js';
 import { page } from './views/layout.js';
 import { adminOpts } from './views/admin.js';
-import { html } from './lib/html.js';
+import { html, datetime } from './lib/html.js';
 import { seed } from './seed.js';
 import shop from './routes/shop.js';
 import checkout from './routes/checkout.js';
@@ -28,15 +28,16 @@ const HEADERS = {
 const REVIEW_LIMIT = 40 * 1024 * 1024, CHUNK = 2 * 1024 * 1024;
 const same = (a, b) => { const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b ?? '')); return x.length === y.length && timingSafeEqual(x, y); };
 
-export function createApp(db, { secure = false, ipHeaders = [], site = '', lasting = true } = {}) {
+export function createApp(db, { secure = false, ipHeaders = [], site = '', gate = null, notice = () => '' } = {}) {
   const router = createRouter();
   for (const register of [shop, checkout, account, admin]) register(router, db);
 
   return http.createServer(async (req, res) => {
+    if (gate?.(req, res)) return;
     const url = new URL(req.url, 'http://localhost');
     for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
     res.setHeader('cache-control', 'private, no-store'); // มีตะกร้าและบัญชีของแต่ละคน ห้ามใครจำแทน รูปกับไฟล์หน้าตาเว็บตั้งค่าของตัวเองทับ
-    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeaders), from: ownPage(req, site), site, lasting, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
+    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeaders), from: ownPage(req, site), site, notice, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       if (res.headersSent) return;
       res.writeHead(status, { 'content-type': type, ...extra });
@@ -109,15 +110,22 @@ export function createApp(db, { secure = false, ipHeaders = [], site = '', lasti
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const at = hosting(process.env, root), db = openDb(path.join(at.dir, 'shop.db'));
+    const at = hosting(process.env, root), file = path.join(at.dir, 'shop.db'), db = openDb(file);
     if (!db.get('SELECT COUNT(*) n FROM products').n) await seed(db);
     if (at.open) await lockDemoAccounts(db, JSON.parse(fs.readFileSync(path.join(root, 'demo-accounts.json'), 'utf8')), process.env.ADMIN_PASSWORD);
+    // ที่เก็บต้องเขียนได้จริงก่อนเปิดร้าน ไม่อย่างนั้นขายไปทั้งวันแล้วข้อมูลหายโดยไม่มีใครรู้
+    let lost = 0; if (at.copies && !(await syncNow(file)) && !(await syncNow(file))) throw new HostError('ส่งข้อมูลไปที่เก็บสำเนาไม่ได้ จึงยังไม่เปิดร้าน ตรวจว่ากุญแจอนุญาตให้เขียนไฟล์ และที่เก็บยังไม่เต็ม แล้ว deploy ใหม่');
+    if (at.copies) setInterval(async () => { if (await syncNow(file)) lost = 0; else if (!lost) { lost = Date.now(); console.error('ส่งข้อมูลไปที่เก็บสำเนาไม่ได้'); } }, 12e4).unref();
+    at.notice = () => (!at.lasting ? 'ข้อมูลในร้านนี้เก็บชั่วคราว สิ่งที่แก้จะกลับเป็นข้อมูลตัวอย่างเมื่อร้านหลับหรืออัปเดต' : lost ? `ส่งข้อมูลไปเก็บไม่ได้ตั้งแต่ ${datetime(lost)} สิ่งที่แก้หลังจากนั้นจะหายถ้าร้านหลับ ดาวน์โหลดสำเนาไว้ก่อนที่ ตั้งค่าร้าน > สำรองข้อมูล` : '');
     const chores = () => { cleanup(db); expirePending(db); closeShipped(db); }; chores();
-    setInterval(() => { try { chores(); } catch (e) { console.error(e); } }, 10 * 6e4).unref();
+    const timer = setInterval(() => { try { chores(); } catch (e) { console.error(e); } }, 10 * 6e4); timer.unref();
+    // เครื่องใหม่มารับช่วงแล้ว ถ้าโฮสต์ไม่ปิดเครื่องนี้ใน 5 นาที แปลว่าเครื่องใหม่เปิดไม่ขึ้น ให้ออกเพื่อเริ่มใหม่จากสำเนา
+    let live = true; const close = () => { if (live) { live = false; clearInterval(timer); db.close(); } };
+    at.gate = handoff(at.handKey, () => syncNow(file), () => { console.log('ส่งต่อให้เครื่องใหม่'); close(); setTimeout(() => process.exit(1), 3e5); });
     // เปิดเฉพาะในเครื่อง ตั้ง HOST=0.0.0.0 ถ้าต้องการให้เครื่องอื่นเข้าได้
     if (!at.lasting) console.log('ข้อมูลเก็บชั่วคราว ร้านจะกลับเป็นข้อมูลตัวอย่างทุกครั้งที่เครื่องรีสตาร์ต');
     const srv = createApp(db, at).listen(at.port, at.host, () => console.log(at.open ? `ร้านเปิดแล้วที่พอร์ต ${at.port} ข้อมูลอยู่ที่ ${at.dir}` : `ร้านเปิดที่ http://localhost:${at.port}`));
     // โฮสต์สั่งปิดตอนอัปเดตร้าน ปิดฐานข้อมูลให้เรียบร้อยก่อนออก
-    for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { srv.close(); srv.closeAllConnections(); db.close(); process.exit(0); });
+    for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { srv.close(); srv.closeAllConnections(); close(); process.exit(0); });
   } catch (e) { if (!(e instanceof HostError)) throw e; console.error(e.message); process.exit(1); }
 }
