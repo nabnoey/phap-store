@@ -1,6 +1,7 @@
 import { html, raw, baht, date, num } from '../lib/html.js';
 import { COLS } from '../lib/catalog.js';
 import { safePath } from '../lib/http.js';
+import { landing, roleOf } from '../lib/staff.js';
 import { back, csrf, field, card, from, leaveButton, photo, sizeName, stars } from '../views/layout.js';
 import { shots } from '../views/reviews.js';
 import { EDITS_MAX, shotsOf } from '../lib/reviews.js';
@@ -22,21 +23,20 @@ const wiped = (c) => (c.lasting ? '' : ' ร้านนี้เป็นเด
 
 export default function (r, db) {
   const tries = limiter(8, 15 * 6e4);
-  const next = (c) => safePath(c.query.get('next') || c.f?.('next'), '/'), hello = (c, text) => { if (next(c) === '/') c.flash(text); };
+  const next = (c) => safePath(c.query.get('next') || c.f?.('next'), '/'), enter = (c, role, text) => { const to = landing(role, next(c)); if (to === '/' && text) c.flash(text); c.redirect(to); };
   const loginPage = (c, v = {}, error, status = 200) => c.render({ title: 'เข้าสู่ระบบ' }, html`<div class="container page narrow box">${from(c, '/')}<h1 class="page-head">เข้าสู่ระบบ</h1>${error ? html`<p class="alert" role="alert">${error}</p>` : ''}<form class="form" method="post" action="/login">${csrf(c)}<input type="hidden" name="next" value="${next(c)}">${field('email', 'อีเมล', { value: v.email, type: 'email', attrs: 'autocomplete="email"' })}${field('password', 'รหัสผ่าน', { type: 'password', attrs: 'autocomplete="current-password"' })}<p class="forgot"><a href="/forgot">ลืมรหัสผ่าน</a></p><button class="btn btn--primary" type="submit">เข้าสู่ระบบ</button></form><p>ยังไม่มีบัญชี <a href="/register?next=${encodeURIComponent(next(c))}">สมัครสมาชิก</a></p></div>`, status);
-  r.get('/login', (c) => (c.user ? c.redirect(next(c)) : loginPage(c)));
+  r.get('/login', (c) => (c.user ? enter(c, c.staff) : loginPage(c)));
   r.post('/login', async (c) => {
     const email = c.f('email').toLowerCase(), keys = [`e:${email}`, `i:${c.ip}`];
     if (keys.some((k) => tries.blocked(k))) return loginPage(c, { email }, 'ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่', 429);
     const u = db.get('SELECT id, name, pass, role FROM users WHERE email = ?', email);
     if (!(await verifyPassword(c.f('password', 200), u?.pass))) { keys.forEach((k) => tries.fail(k)); return loginPage(c, { email }, `อีเมลหรือรหัสผ่านไม่ถูกต้อง${wiped(c)}`, 401); }
     keys.forEach((k) => tries.clear(k)); c.use(login(db, c.session, u.id));
-    if (u.role === 'admin' && next(c) === '/') return c.redirect('/admin');
-    hello(c, `เข้าสู่ระบบแล้ว สวัสดี ${u.name}`); c.redirect(next(c));
+    enter(c, roleOf(db, u), `เข้าสู่ระบบแล้ว สวัสดี ${u.name}`);
   });
 
   const regPage = (c, v = {}, errors = {}, status = 200) => c.render({ title: 'สมัครสมาชิก' }, html`<div class="container page narrow box">${from(c, '/')}<h1 class="page-head">สมัครสมาชิก</h1><form class="form" method="post" action="/register" data-newpass="${RULES}">${csrf(c)}<input type="hidden" name="next" value="${next(c)}">${field('name', 'ชื่อ', { value: v.name, error: errors.name, attrs: 'autocomplete="name"' })}${field('email', 'อีเมล', { value: v.email, error: errors.email, type: 'email', attrs: 'autocomplete="email"' })}${newPass('รหัสผ่าน', errors)}<button class="btn btn--primary" type="submit">สมัครสมาชิก</button></form><p>มีบัญชีแล้ว <a href="/login?next=${encodeURIComponent(next(c))}">เข้าสู่ระบบ</a></p></div>`, status);
-  r.get('/register', (c) => (c.user ? c.redirect(next(c)) : regPage(c)));
+  r.get('/register', (c) => (c.user ? enter(c, c.staff) : regPage(c)));
   r.post('/register', async (c) => {
     const v = { name: c.f('name', 80), email: c.f('email').toLowerCase() }, pw = c.f('password', 200), e = checkPass(c);
     if (v.name.length < 2) e.name = 'กรอกชื่ออย่างน้อย 2 ตัวอักษร';
@@ -46,7 +46,7 @@ export default function (r, db) {
     const pass = await hashPassword(pw);
     if (db.get('SELECT 1 x FROM users WHERE email = ?', v.email)) return regPage(c, v, { email: 'อีเมลนี้มีบัญชีแล้ว ลองเข้าสู่ระบบ' }, 422);
     const id = Number(db.run('INSERT INTO users (email,name,pass,created_at) VALUES (?,?,?,?)', v.email, v.name, pass, Date.now()).lastInsertRowid);
-    c.use(login(db, c.session, id)); hello(c, `สมัครสมาชิกแล้ว ยินดีต้อนรับ ${v.name}`); c.redirect(next(c));
+    c.use(login(db, c.session, id)); enter(c, null, `สมัครสมาชิกแล้ว ยินดีต้อนรับ ${v.name}`);
   });
   // ลืมรหัสผ่าน: บอกตรงๆ ว่าไม่มีบัญชีหรือส่งไม่สำเร็จ (หน้าสมัครก็บอกอยู่แล้วว่าอีเมลไหนมีบัญชี) และจำกัดจำนวนกันคนเอา Gmail ของร้านไปรบกวนคนอื่น
   const asked = limiter(4, 36e5), fromIp = limiter(12, 36e5), daily = limiter(40, DAY), plain = (c, title, body, status = 200) => { c.res.setHeader('referrer-policy', 'no-referrer'); c.render({ title }, html`<div class="container page narrow box">${body}</div>`, status); };
