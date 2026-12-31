@@ -6,7 +6,7 @@ const SHOP = 'https://phap-store.onrender.com';
 function doPost(e) {
   try {
     const m = JSON.parse(e.postData.contents);
-    if (KEY.length < 16 || m.key !== KEY) return reply({ ok: false, error: 'กุญแจไม่ตรง' });
+    if (KEY.length < 16 || KEY.includes('MAIL_KEY') || m.key !== KEY) return reply({ ok: false, error: 'กุญแจไม่ตรง' });
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(m.to || '')) return reply({ ok: false, error: 'อีเมลไม่ถูกต้อง' });
     if (!/^[A-Za-z0-9_-]{40,60}$/.test(String(m.link || '').replace(SHOP + '/reset/', ''))) return reply({ ok: false, error: 'ลิงก์ไม่ใช่ของร้านนี้ ตรวจบรรทัด SHOP' });
     if (MailApp.getRemainingDailyQuota() < 1) return reply({ ok: false, error: 'วันนี้ส่งครบโควตา Gmail แล้ว' });
