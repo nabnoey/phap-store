@@ -11,12 +11,4 @@ services:
       # Render ถามค่านี้ตอนสร้าง ยาวอย่างน้อย 12 ตัวอักษร ไม่เก็บใน GitHub
       - key: ADMIN_PASSWORD
         sync: false
-      # ที่เก็บข้อมูลถาวรบน Backblaze B2 ต้องใส่ครบทั้งสี่ตัว ข้อมูลจึงไม่หายตอนร้านหลับ
-      - key: BACKUP_BUCKET
-        sync: false
-      - key: BACKUP_ENDPOINT
-        sync: false
-      - key: BACKUP_KEY_ID
-        sync: false
-      - key: BACKUP_KEY
-        sync: false
+      # อยากให้ข้อมูลไม่หายตอนร้านหลับ เพิ่ม BACKUP_ สี่ตัวในหน้า Environment ตาม DEPLOY.md ข้อ 3
