@@ -21,7 +21,7 @@
 
 1. ถ้าที่อยู่ของ Render ไม่ใช่ `https://phap-store.onrender.com` ให้แก้ใน `vercel.json` ทุกที่ แล้ว push
 2. เข้า [vercel.com/new](https://vercel.com/new) ด้วยบัญชี GitHub แล้ว Import `phap-store` เลือก Application Preset เป็น **Other** แล้วกด **Deploy**
-3. ถ้าที่อยู่ที่ได้ไม่ใช่ `https://phap-store.vercel.app` ให้แก้ `SITE_URL` ใน `render.yaml` แล้ว push ปุ่ม "ดูหน้าร้าน" ในหลังร้านจะพาไปหน้าบ้านถูกที่
+3. แก้ `SITE_URL` ใน `render.yaml` เป็นที่อยู่ของ Vercel แล้ว push ปุ่ม "ดูหน้าร้าน" ในหลังร้านจะพาไปหน้าบ้านถูกที่
 
 ## 3. ให้ข้อมูลอยู่ถาวร (ไม่บังคับ)
 

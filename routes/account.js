@@ -6,11 +6,15 @@ import { shots } from '../views/reviews.js';
 import { EDITS_MAX, shotsOf } from '../lib/reviews.js';
 import { icon } from '../views/icons.js';
 import { gotIt } from './checkout.js';
-import { hashPassword, verifyPassword, login, createSession, limiter } from '../lib/auth.js';
+import { PASS_RULES, passMisses, hashPassword, verifyPassword, login, createSession, limiter } from '../lib/auth.js';
 import { validateAddress, phoneOf, PHONE_HELP, ShopError, STATUS } from '../lib/store.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const needUser = (c) => { if (!c.user) c.redirect(`/login?next=${encodeURIComponent(c.req.method === 'GET' ? c.path : '/account')}`); };
+
+// ตั้งรหัสใหม่: กติกาที่ติ๊กให้ดูระหว่างพิมพ์ และช่องพิมพ์ซ้ำกันพิมพ์ผิด
+const newPass = (label, e = {}) => html`${field('password', label, { type: 'password', error: e.password, about: 'passrules', attrs: 'autocomplete="new-password" maxlength="200"' })}<ul class="passrules" id="passrules">${PASS_RULES.map(([text, re]) => html`<li data-rule="${re}">${icon('check')}${text}</li>`)}</ul>${field('confirm', `ยืนยัน${label}`, { type: 'password', error: e.confirm, about: 'passmatch', attrs: 'autocomplete="new-password" maxlength="200"' })}<p class="passmatch" id="passmatch" role="status" data-match hidden></p>`;
+const checkPass = (c) => { const pw = c.f('password', 200), miss = passMisses(pw), e = {}; if (miss.length) e.password = `รหัสผ่านยังขาด ${miss.join(', ')}`; if (pw !== c.f('confirm', 200)) e.confirm = 'รหัสผ่านสองช่องไม่ตรงกัน'; return e; };
 
 export default function (r, db) {
   const tries = limiter(8, 15 * 6e4);
@@ -26,14 +30,13 @@ export default function (r, db) {
     c.redirect(u.role === 'admin' && next(c) === '/account' ? '/admin' : next(c));
   });
 
-  const regPage = (c, v = {}, errors = {}, status = 200) => c.render({ title: 'สมัครสมาชิก' }, html`<div class="container page narrow box">${from(c, '/')}<h1 class="page-head">สมัครสมาชิก</h1><form class="form" method="post" action="/register">${csrf(c)}<input type="hidden" name="next" value="${next(c)}">${field('name', 'ชื่อ', { value: v.name, error: errors.name, attrs: 'autocomplete="name"' })}${field('email', 'อีเมล', { value: v.email, error: errors.email, type: 'email', attrs: 'autocomplete="email"' })}${field('password', 'รหัสผ่าน', { type: 'password', error: errors.password, hint: 'อย่างน้อย 10 ตัวอักษร', attrs: 'autocomplete="new-password" minlength="10"' })}<button class="btn btn--primary" type="submit">สมัครสมาชิก</button></form><p>มีบัญชีแล้ว <a href="/login?next=${encodeURIComponent(next(c))}">เข้าสู่ระบบ</a></p></div>`, status);
+  const regPage = (c, v = {}, errors = {}, status = 200) => c.render({ title: 'สมัครสมาชิก' }, html`<div class="container page narrow box">${from(c, '/')}<h1 class="page-head">สมัครสมาชิก</h1><form class="form" method="post" action="/register" data-newpass>${csrf(c)}<input type="hidden" name="next" value="${next(c)}">${field('name', 'ชื่อ', { value: v.name, error: errors.name, attrs: 'autocomplete="name"' })}${field('email', 'อีเมล', { value: v.email, error: errors.email, type: 'email', attrs: 'autocomplete="email"' })}${newPass('รหัสผ่าน', errors)}<button class="btn btn--primary" type="submit">สมัครสมาชิก</button></form><p>มีบัญชีแล้ว <a href="/login?next=${encodeURIComponent(next(c))}">เข้าสู่ระบบ</a></p></div>`, status);
   r.get('/register', (c) => (c.user ? c.redirect(next(c)) : regPage(c)));
   r.post('/register', async (c) => {
-    const v = { name: c.f('name', 80), email: c.f('email').toLowerCase() }, pw = c.f('password', 200), e = {};
+    const v = { name: c.f('name', 80), email: c.f('email').toLowerCase() }, pw = c.f('password', 200), e = checkPass(c);
     if (v.name.length < 2) e.name = 'กรอกชื่ออย่างน้อย 2 ตัวอักษร';
     if (!EMAIL.test(v.email)) e.email = 'กรอกอีเมลให้ครบ เช่น name@example.com';
     else if (db.get('SELECT 1 x FROM users WHERE email = ?', v.email)) e.email = 'อีเมลนี้มีบัญชีแล้ว ลองเข้าสู่ระบบ';
-    if (pw.length < 10) e.password = 'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร';
     if (Object.keys(e).length) return regPage(c, v, e, 422);
     const pass = await hashPassword(pw);
     if (db.get('SELECT 1 x FROM users WHERE email = ?', v.email)) return regPage(c, v, { email: 'อีเมลนี้มีบัญชีแล้ว ลองเข้าสู่ระบบ' }, 422);
@@ -97,7 +100,7 @@ export default function (r, db) {
   });
 
   // อีเมลใช้เข้าสู่ระบบและผูกกับออเดอร์ จึงแสดงให้เห็นแต่แก้ไม่ได้
-  const profPage = (c, v = c.user, e = {}, status = 200) => shell(c, 'ข้อมูลส่วนตัว', html`<form class="form box" method="post" action="/account/profile">${csrf(c)}${field('name', 'ชื่อ', { value: v.name, error: e.name, attrs: 'autocomplete="name" minlength="2" maxlength="80"' })}${field('email', 'อีเมล', { value: c.user.email, type: 'email', hint: 'ใช้เข้าสู่ระบบ เปลี่ยนไม่ได้', attrs: 'readonly autocomplete="username"' })}${field('phone', 'เบอร์โทร', { value: v.phone, error: e.phone, type: 'tel', hint: 'ใช้ยืนยันบัญชีและติดต่อเรื่องจัดส่ง', attrs: 'autocomplete="tel" inputmode="tel" maxlength="20"' })}<button class="btn btn--primary" type="submit">บันทึก</button></form><form class="form box" method="post" action="/account/password">${csrf(c)}<h2 class="sub-head">เปลี่ยนรหัสผ่าน</h2>${field('current', 'รหัสผ่านปัจจุบัน', { type: 'password', attrs: 'autocomplete="current-password"' })}${field('password', 'รหัสผ่านใหม่', { type: 'password', hint: 'อย่างน้อย 10 ตัวอักษร', attrs: 'autocomplete="new-password" minlength="10"' })}<button class="btn" type="submit">เปลี่ยนรหัสผ่าน</button></form>`, {}, status);
+  const profPage = (c, v = c.user, e = {}, status = 200) => shell(c, 'ข้อมูลส่วนตัว', html`<form class="form box" method="post" action="/account/profile">${csrf(c)}${field('name', 'ชื่อ', { value: v.name, error: e.name, attrs: 'autocomplete="name" minlength="2" maxlength="80"' })}${field('email', 'อีเมล', { value: c.user.email, type: 'email', hint: 'ใช้เข้าสู่ระบบ เปลี่ยนไม่ได้', attrs: 'readonly autocomplete="username"' })}${field('phone', 'เบอร์โทร', { value: v.phone, error: e.phone, type: 'tel', hint: 'ใช้ยืนยันบัญชีและติดต่อเรื่องจัดส่ง', attrs: 'autocomplete="tel" inputmode="tel" maxlength="20"' })}<button class="btn btn--primary" type="submit">บันทึก</button></form><form class="form box" method="post" action="/account/password" data-newpass>${csrf(c)}<h2 class="sub-head">เปลี่ยนรหัสผ่าน</h2>${field('current', 'รหัสผ่านปัจจุบัน', { type: 'password', attrs: 'autocomplete="current-password"' })}${newPass('รหัสผ่านใหม่')}<button class="btn" type="submit">เปลี่ยนรหัสผ่าน</button></form>`, {}, status);
   r.get('/account/profile', needUser, (c) => profPage(c));
   r.post('/account/profile', needUser, (c) => {
     const v = { name: c.f('name', 80), phone: c.f('phone', 20) }, phone = phoneOf(v.phone), e = {};
@@ -109,7 +112,7 @@ export default function (r, db) {
     const key = `p:${c.user.id}`;
     if (tries.blocked(key)) throw new ShopError('ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่');
     if (!(await verifyPassword(c.f('current', 200), db.get('SELECT pass FROM users WHERE id = ?', c.user.id).pass))) { tries.fail(key); throw new ShopError('รหัสผ่านปัจจุบันไม่ถูกต้อง'); }
-    if (c.f('password', 200).length < 10) throw new ShopError('รหัสผ่านใหม่ต้องยาวอย่างน้อย 10 ตัวอักษร');
+    const e = checkPass(c); if (e.password || e.confirm) throw new ShopError(e.password || e.confirm);
     db.run('UPDATE users SET pass = ? WHERE id = ?', await hashPassword(c.f('password', 200)), c.user.id);
     db.run('DELETE FROM sessions WHERE user_id = ? AND id <> ?', c.user.id, c.session.id);
     c.flash('เปลี่ยนรหัสผ่านแล้ว อุปกรณ์อื่นถูกออกจากระบบ'); c.redirect('/account/profile');

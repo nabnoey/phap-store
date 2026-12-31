@@ -37,7 +37,7 @@ export function shop() {
     return { get: go, post, done, member: false };
   };
   // สมัครสมาชิกใหม่ให้เครื่องที่ยังไม่ได้เข้าสู่ระบบ
-  let nth = 0; x.join = async (c) => { if (c.member) return c; if ((await c.get('/register')).status === 303) { c.member = true; return c; } const email = `member${nth += 1}@example.com`; assert.equal((await c.post('/register', { name: `สมาชิก ${nth}`, email, password: 'long-enough-pass' })).status, 303); c.member = email; return c; };
+  let nth = 0; x.join = async (c) => { if (c.member) return c; if ((await c.get('/register')).status === 303) { c.member = true; return c; } const email = `member${nth += 1}@example.com`; assert.equal((await c.post('/register', { name: `สมาชิก ${nth}`, email, password: 'Long-enough-pass1', confirm: 'Long-enough-pass1' })).status, 303); c.member = email; return c; };
   x.as = async (who) => { const c = x.client(); await c.get('/login'); assert.equal((await c.post('/login', acc[who])).status, 303, `เข้าสู่ระบบ ${who}`); c.member = acc[who].email; return c; };
   x.pick = (slug = 'jogger-cargo') => x.db.get('SELECT v.*, p.slug, p.price FROM variants v JOIN products p ON p.id = v.product_id WHERE v.stock > 5 AND p.slug = ? ORDER BY v.id LIMIT 1', slug);
   x.put = async (c, v = x.pick(), qty = 1) => { await x.join(c); await c.get(`/p/${v.slug}`); assert.equal((await c.post('/cart/add', { product: v.product_id, size: v.size, color: v.color, qty })).to, '/cart'); };

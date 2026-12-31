@@ -219,3 +219,17 @@ $$('[data-checkout]').forEach((f) => {
 // แท็บที่เลือกอยู่ต้องมองเห็น แม้แถวจะเลื่อนได้
 $$('.bar__links, .sorts, .rounds--row').forEach((row) => { const on = $('[aria-current], .is-on', row); if (on) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2; });
 $('[aria-invalid=true]')?.focus();
+
+// ลูกตา: กดดูรหัสที่พิมพ์ ตอนส่งฟอร์มซ่อนกลับ เบราว์เซอร์จะได้จำเป็นรหัสผ่าน
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-reveal]'); if (!b) return; const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', String(on)); });
+document.addEventListener('submit', (e) => $$('[data-reveal][aria-pressed=true]', e.target).forEach((b) => b.click()));
+// ตั้งรหัสใหม่: ติ๊กข้อที่ครบระหว่างพิมพ์ ยังไม่ครบหรือไม่ตรงกันส่งไม่ได้ รหัสที่พิมพ์จึงไม่หาย
+$$('[data-newpass]').forEach((f) => {
+  const a = f.elements.password, b = f.elements.confirm, rules = $$('[data-rule]', f), note = $('[data-match]', f);
+  const sync = () => {
+    const miss = rules.filter((li) => { const ok = new RegExp(li.dataset.rule, 'su').test(a.value.trim()); li.classList.toggle('is-ok', ok); return !ok; }), same = a.value === b.value, late = b.value.length >= a.value.length || document.activeElement !== b;
+    a.setCustomValidity(a.value && miss.length ? `รหัสผ่านยังขาด ${miss.map((li) => li.textContent).join(', ')}` : ''); b.setCustomValidity(b.value && !same ? 'รหัสผ่านสองช่องไม่ตรงกัน' : '');
+    note.hidden = !b.value || (!same && !late); note.textContent = same ? 'รหัสผ่านตรงกันแล้ว' : 'รหัสผ่านสองช่องยังไม่ตรงกัน'; note.classList.toggle('is-ok', same);
+  };
+  f.addEventListener('input', sync); f.addEventListener('focusout', sync); addEventListener('pageshow', sync); sync();
+});
