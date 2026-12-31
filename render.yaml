@@ -11,4 +11,7 @@ services:
       # Render ถามค่านี้ตอนสร้าง ยาวอย่างน้อย 12 ตัวอักษร ไม่เก็บใน GitHub
       - key: ADMIN_PASSWORD
         sync: false
+      # ที่อยู่หน้าบ้านบน Vercel ปุ่ม "ดูหน้าร้าน" ในหลังร้านพาไปที่นี่
+      - key: SITE_URL
+        value: https://phap-store.vercel.app
       # อยากให้ข้อมูลไม่หายตอนร้านหลับ เพิ่ม BACKUP_ สี่ตัวในหน้า Environment ตาม DEPLOY.md ข้อ 3

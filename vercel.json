@@ -5,9 +5,13 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "headers": [{ "source": "/(.*)", "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }] }],
-  "redirects": [{ "source": "/admin/:path*", "destination": "https://phap-store.onrender.com/admin/:path*", "permanent": false }],
+  "redirects": [
+    { "source": "/admin", "destination": "https://phap-store.onrender.com/admin", "permanent": false },
+    { "source": "/admin/:path+", "destination": "https://phap-store.onrender.com/admin/:path+", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/assets/:file", "destination": "/:file" },
-    { "source": "/:path*", "destination": "https://phap-store.onrender.com/:path*" }
+    { "source": "/", "destination": "https://phap-store.onrender.com/" },
+    { "source": "/:path+", "destination": "https://phap-store.onrender.com/:path+" }
   ]
 }
