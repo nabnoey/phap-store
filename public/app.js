@@ -223,13 +223,14 @@ $('[aria-invalid=true]')?.focus();
 // ลูกตา: กดดูรหัสที่พิมพ์ ตอนส่งฟอร์มซ่อนกลับ เบราว์เซอร์จะได้จำเป็นรหัสผ่าน
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-reveal]'); if (!b) return; const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', String(on)); });
 document.addEventListener('submit', (e) => $$('[data-reveal][aria-pressed=true]', e.target).forEach((b) => b.click()));
-// ตั้งรหัสใหม่: ติ๊กข้อที่ครบระหว่างพิมพ์ ยังไม่ครบหรือไม่ตรงกันส่งไม่ได้ รหัสที่พิมพ์จึงไม่หาย
+// ตั้งรหัสใหม่: ขาดอะไรเตือนแทนบรรทัดกติกา เตือนเมื่อพิมพ์ยาวพอหรือออกจากช่องแล้ว ครบเมื่อไรกลับเป็นกติกาเดิม
 $$('[data-newpass]').forEach((f) => {
-  const a = f.elements.password, b = f.elements.confirm, rules = $$('[data-rule]', f), note = $('[data-match]', f);
+  const { hint, rules } = JSON.parse(f.dataset.newpass), a = f.elements.password, b = f.elements.confirm, line = $('#h-f-password', f), note = $('[data-match]', f); let left = false; line.setAttribute('aria-live', 'polite');
   const sync = () => {
-    const miss = rules.filter((li) => { const ok = new RegExp(li.dataset.rule, 'su').test(a.value.trim()); li.classList.toggle('is-ok', ok); return !ok; }), same = a.value === b.value, late = b.value.length >= a.value.length || document.activeElement !== b;
-    a.setCustomValidity(a.value && miss.length ? `รหัสผ่านยังขาด ${miss.map((li) => li.textContent).join(', ')}` : ''); b.setCustomValidity(b.value && !same ? 'รหัสผ่านสองช่องไม่ตรงกัน' : '');
+    const miss = rules.filter(([, re]) => !new RegExp(re, 'su').test(a.value.trim())).map(([text]) => text), say = a.value && miss.length ? `รหัสผ่านควรมี${miss.join(' และ')}` : '', warn = say && (left || a.value.length > 8), same = a.value === b.value, late = b.value.length >= a.value.length || document.activeElement !== b;
+    a.setCustomValidity(say); b.setCustomValidity(b.value && !same ? 'รหัสผ่านสองช่องไม่ตรงกัน' : '');
+    if (a.value) { const text = warn ? say : hint; if (line.textContent !== text) line.textContent = text; line.className = warn ? 'field__error' : 'field__hint'; if (warn) a.setAttribute('aria-invalid', 'true'); else a.removeAttribute('aria-invalid'); }
     note.hidden = !b.value || (!same && !late); note.textContent = same ? 'รหัสผ่านตรงกันแล้ว' : 'รหัสผ่านสองช่องยังไม่ตรงกัน'; note.classList.toggle('is-ok', same);
   };
-  f.addEventListener('input', sync); f.addEventListener('focusout', sync); addEventListener('pageshow', sync); sync();
+  f.addEventListener('input', sync); f.addEventListener('focusout', (e) => { if (e.target === a && a.value) left = true; sync(); }); f.addEventListener('invalid', () => { left = true; sync(); }, true); addEventListener('pageshow', sync); sync();
 });
