@@ -3,6 +3,7 @@ import { html, raw, num, baht, datetime } from '../../lib/html.js';
 import { sendCsv } from '../../lib/csv.js';
 import { ask, oneOf, like, pageAt, linker, fromIso } from '../../lib/input.js';
 import { READY } from '../../lib/work.js';
+import { bookParcel, mocksFor, TRACKING } from '../../lib/parcel.js';
 import { moveOrder, ShopError, STATUS, METHODS, PAYMENT, CHANNELS, SHIP } from '../../lib/store.js';
 import { csrf, pager, sizeName } from '../../views/layout.js';
 import { show, head, tabs, stateBadge, payBadge, tag, pics, empty, select, mail } from '../../views/admin.js';
@@ -68,7 +69,7 @@ ${os.length ? html`<form method="post" action="/admin/orders/bulk" data-bulk>${c
     const [go, only] = c.f('do', 40).split(':'), ticked = c.form.getAll('n'), os = picked(only && !ticked.includes(only) ? [only] : ticked), qs = os.map((o) => `n=${o.number}`).join('&');
     if (!os.length) throw new ShopError('เลือกออเดอร์ก่อนอย่างน้อย 1 รายการ');
     if (['label', 'slip'].includes(go)) {
-      if (go === 'label') db.tx(() => { for (const o of os) db.run('UPDATE orders SET printed_at = ? WHERE id = ?', Date.now(), o.id); });
+      db.tx(() => { for (const o of os) { bookParcel(db, o, c.cfg.carrierList); if (go === 'label') db.run('UPDATE orders SET printed_at = ? WHERE id = ?', Date.now(), o.id); } });
       return c.redirect(`/admin/orders/print?type=${go}&${qs}`);
     }
     if (go === 'ship') {
@@ -80,12 +81,12 @@ ${os.length ? html`<form method="post" action="/admin/orders/bulk" data-bulk>${c
 
   // แจ้งเลขพัสดุหลายออเดอร์: พิมพ์ทีละช่อง หรือวางสองคอลัมน์จาก Excel
   const shipPage = (c, os, errors = {}, status = 200) => {
-    const typed = (o, k) => (c.f ? c.f(`${k}_${o.number}`, 40) : ''), list = c.cfg.carrierList, first = c.f ? c.f('carrier', 40) : '';
+    const typed = (o, k) => (c.f ? c.f(`${k}_${o.number}`, 40) : ''), list = c.cfg.carrierList, first = c.f ? c.f('carrier', 40) : '', own = (o) => typed(o, 'c') || (o.carrier && o.carrier !== list[0] ? o.carrier : '');
     const pickCarrier = (id, name, now, any) => html`<select id="${id}" name="${name}">${any ? html`<option value="">ตามด้านบน</option>` : ''}${list.map((x) => html`<option ${x === now ? 'selected' : ''}>${x}</option>`)}</select>`;
     show(c, 'แจ้งเลขพัสดุ', html`${head('แจ้งเลขพัสดุ', { back: ['/admin/orders?stage=processing', 'ออเดอร์ที่ต้องส่ง'], note: 'กรอกเฉพาะที่ส่งแล้ว แถวที่เว้นว่างจะยังรอส่งเหมือนเดิม' })}
 ${os.length ? html`<form class="stack" method="post" action="/admin/orders/ship" data-ship>${csrf(c)}${os.map((o) => html`<input type="hidden" name="n" value="${o.number}">`)}<section class="card"><div class="pair pair--even"><div class="field"><label for="carrier">ขนส่ง (ใช้กับทุกแถว)</label>${pickCarrier('carrier', 'carrier', first)}</div>
-<div class="field"><label for="paste">วางจาก Excel <span class="muted">(ไม่บังคับ)</span></label><textarea id="paste" name="paste" rows="2" placeholder="เลขออเดอร์ แล้วตามด้วยเลขพัสดุ บรรทัดละหนึ่งออเดอร์">${c.f ? c.f('paste', 20000) : ''}</textarea><p class="field__hint">คัดลอกสองคอลัมน์มาวางได้เลย ระบบจับคู่ให้</p></div></div></section>
-<section class="card card--list"><table class="list list--ship"><thead><tr><th>ออเดอร์</th><th>ลูกค้า</th><th>เลขพัสดุ</th><th>ขนส่ง</th></tr></thead><tbody>${os.map((o) => html`<tr><td class="o-id"><a class="strong" href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${SHIP[o.ship_method]}${COD_DUE(o) ? ` เก็บปลายทาง ${baht(COD_DUE(o))}` : ''}</span></td><td>${o.name}<span class="muted">${o.province}</span></td><td><label class="visually-hidden" for="t-${o.number}">เลขพัสดุของ ${o.number}</label><input id="t-${o.number}" name="t_${o.number}" value="${typed(o, 't')}" maxlength="40" autocomplete="off" data-track="${o.number}" ${errors[o.number] ? raw('aria-invalid="true"') : ''}>${errors[o.number] ? html`<p class="field__error">${errors[o.number]}</p>` : ''}</td><td><label class="visually-hidden" for="c-${o.number}">ขนส่งของ ${o.number}</label>${pickCarrier(`c-${o.number}`, `c_${o.number}`, typed(o, 'c'), true)}</td></tr>`)}</tbody></table></section>
+<div class="field"><label for="paste">วางจาก Excel <span class="muted">(ไม่บังคับ)</span></label><textarea id="paste" name="paste" rows="2" placeholder="เลขออเดอร์ แล้วตามด้วยเลขพัสดุ บรรทัดละหนึ่งออเดอร์">${c.f ? c.f('paste', 20000) : ''}</textarea><p class="field__hint">คัดลอกสองคอลัมน์มาวางได้เลย ระบบจับคู่ให้</p></div></div><p class="with-js shipfill"><button class="btn" type="button" data-fill>เติมเลขพัสดุตัวอย่างทุกแถว</button><span class="muted">เลขเปลี่ยนตามขนส่งของแต่ละแถว</span></p></section>
+<section class="card card--list"><table class="list list--ship"><thead><tr><th>ออเดอร์</th><th>ลูกค้า</th><th>เลขพัสดุ</th><th>ขนส่ง</th></tr></thead><tbody>${os.map((o) => html`<tr><td class="o-id"><a class="strong" href="/admin/orders/${o.number}">${o.number}</a><span class="muted">${SHIP[o.ship_method]}${COD_DUE(o) ? ` เก็บปลายทาง ${baht(COD_DUE(o))}` : ''}</span></td><td>${o.name}<span class="muted">${o.province}</span></td><td><label class="visually-hidden" for="t-${o.number}">เลขพัสดุของ ${o.number}</label><input id="t-${o.number}" name="t_${o.number}" value="${typed(o, 't')}" maxlength="40" autocomplete="off" data-track="${o.number}" data-mocks="${JSON.stringify(mocksFor(list, o.id))}" ${errors[o.number] ? raw('aria-invalid="true"') : ''}>${errors[o.number] ? html`<p class="field__error">${errors[o.number]}</p>` : ''}</td><td><label class="visually-hidden" for="c-${o.number}">ขนส่งของ ${o.number}</label>${pickCarrier(`c-${o.number}`, `c_${o.number}`, own(o), true)}</td></tr>`)}</tbody></table></section>
 <div class="savebar"><p>ลูกค้าจะเห็นเลขพัสดุในหน้าติดตามออเดอร์ทันที</p><button class="btn btn--primary" type="submit">${icon('truck')}แจ้งจัดส่ง</button></div></form>` : html`<section class="card">${empty('truck', 'ไม่มีออเดอร์ที่รอส่ง', 'ออเดอร์ที่ชำระแล้วจะขึ้นที่นี่')}</section>`}`, status);
   };
   get('orders', '/admin/orders/ship', (c) => {
@@ -99,7 +100,7 @@ ${os.length ? html`<form class="stack" method="post" action="/admin/orders/ship"
       const code = c.f(`t_${o.number}`, 40) || codes.get(o.number); if (!code) continue;
       const own = c.f(`c_${o.number}`, 40) || c.f('carrier', 40), carrier = c.cfg.carrierList.includes(own) ? own : '';
       try {
-        if (!/^[A-Za-z0-9-]{4,40}$/.test(code)) throw new ShopError('เลขพัสดุใช้ได้เฉพาะ A-Z ตัวเลข และขีดกลาง');
+        if (!TRACKING.test(code)) throw new ShopError('เลขพัสดุใช้ได้เฉพาะ A-Z ตัวเลข และขีดกลาง');
         moveOrder(db, o.id, 'shipped', { tracking: code.toUpperCase(), carrier, userId: c.user.id }); c.log('แจ้งจัดส่ง', o.number, `/admin/orders/${o.number}`); done += 1;
       } catch (e) { if (!(e instanceof ShopError)) throw e; errors[o.number] = e.message; }
     }

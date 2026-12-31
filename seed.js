@@ -5,6 +5,7 @@ import { openDb, backfillMoves } from './lib/db.js';
 import { hashPassword, DAY } from './lib/auth.js';
 import { saveSettings } from './lib/settings.js';
 import { addDefaults } from './lib/looks.js';
+import { mockTracking } from './lib/parcel.js';
 import { CATS, PRODUCTS, STYLES, BANNER, TRENDS, SAYS, ONE } from './samples.js';
 import { placeManual, placeOrder, moveOrder, moveStock, askReturn, answerReturn, closeReturn, refundOrder, returnable, refundValue, ShopError } from './lib/store.js';
 
@@ -23,6 +24,7 @@ const PEOPLE = [
   ['ต้นกล้า', '5 หมู่บ้านตัวอย่าง', 'เมืองนครราชสีมา', 'นครราชสีมา', '30000'], ['เนย', '66 ถนนตัวอย่าง', 'เมืองภูเก็ต', 'ภูเก็ต', '83000'],
   ['อันนา', '19 ตึกตัวอย่าง ชั้น 3', 'ห้วยขวาง', 'กรุงเทพมหานคร', '10310'], ['พิมพ์', '102 หมู่ 2 ต.ตัวอย่าง', 'เมืองลำปาง', 'ลำปาง', '52000'],
 ];
+const parcel = (o, i) => { const carrier = ['ไปรษณีย์ไทย', 'Flash Express', 'J&T Express', 'KEX Express'][i % 4]; return { carrier, tracking: mockTracking(carrier, o.id) }; };
 const MEMBERS = 7, DEMO = 9;  // คนสุดท้ายคือบัญชีลูกค้าทดลอง คนที่เหลือสั่งแบบไม่สมัครสมาชิก
 
 export async function seed(db) {
@@ -80,7 +82,7 @@ export async function seed(db) {
     let o; try { o = place(['PHAP10', 'PHAP10', 'FREESHIP', 'WELCOME50'][rnd(9)]); } catch (e) { if (!(e instanceof ShopError)) throw e; o = place(); }
     if (method !== 'cod' && !['pending', 'review', 'cancelled'].includes(to)) moveOrder(db, o.id, 'processing', { note: 'ชำระเงินแล้ว', last4: method === 'card' ? '4242' : undefined, userId: method === 'transfer' ? ids.manager : null });
     if (to === 'review') { db.run("INSERT INTO slips VALUES (?,'image/png',?,?)", o.id, slip, now - 2 * H); moveOrder(db, o.id, 'review', { note: 'แนบสลิปแล้ว' }); }
-    if (to === 'shipped' || to === 'delivered') moveOrder(db, o.id, 'shipped', { tracking: `DEMO${100000 + i}TH`, carrier: ['ไปรษณีย์ไทย', 'Flash Express'][i % 2], userId: ids.packer });
+    if (to === 'shipped' || to === 'delivered') moveOrder(db, o.id, 'shipped', { ...parcel(o, i), userId: ids.packer });
     if (to === 'delivered') moveOrder(db, o.id, 'delivered');
     if (to === 'cancelled') moveOrder(db, o.id, 'cancelled', { note: 'ลูกค้ายกเลิก' });
     const at = Math.min(now - day * DAY - (1 + rnd(9)) * H - rnd(60) * 6e4, now - (12 + i % 7) * 6e4), step = { processing: 0.6 * H, review: 0.4 * H, shipped: 22 * H, delivered: 40 * H, cancelled: 3 * H };
@@ -126,7 +128,7 @@ export async function seed(db) {
   // สี่ออเดอร์ที่ซื้อในช่วงดีล ใช้ราคาดีลผ่านตะกร้าจริง
   for (const [k, slugs] of [['satin-scrunchies', 'bow-flats'], ['denim-jorts'], ['satin-scrunchies', 'honey-stripe-tee'], ['y2k-buckle-bag', 'satin-scrunchies']].entries()) {
     const [name, line, district, province, postcode] = PEOPLE[k], o = placeManual(db, { lines: slugs.map((x, n) => { const all = db.all('SELECT v.id FROM variants v JOIN products p ON p.id = v.product_id WHERE p.slug = ? AND v.stock > 3 ORDER BY v.id', x); return { variantId: all[(k + n) % all.length].id, qty: 1 }; }), userId: ids[`p${k}`], email: `sample${k + 1}@example.com`, shipMethod: 'standard', method: 'promptpay', channel: 'web', by: null, address: { name: `${name} ตัวอย่าง`, phone: '0800000000', line, district, province, postcode } });
-    moveOrder(db, o.id, 'processing', { note: 'ชำระเงินแล้ว' }); moveOrder(db, o.id, 'shipped', { tracking: `DEMO${200000 + k}TH`, carrier: 'Flash Express', userId: ids.packer }); const at = now - (28 - k * 1.7) * H; backdate(o, at, { processing: 0.4 * H, shipped: 9 * H }); db.run('UPDATE stock_moves SET created_at = ? WHERE order_id = ?', at, o.id);
+    moveOrder(db, o.id, 'processing', { note: 'ชำระเงินแล้ว' }); moveOrder(db, o.id, 'shipped', { ...parcel(o, k), userId: ids.packer }); const at = now - (28 - k * 1.7) * H; backdate(o, at, { processing: 0.4 * H, shipped: 9 * H }); db.run('UPDATE stock_moves SET created_at = ? WHERE order_id = ?', at, o.id);
   }
   deal('ดีลต้อนรับเปิดเทอม', 20, 96, 168, ['white-crop-shirt', 'brown-plaid-mini', 'satchel', 'heeled-loafers']);
   const act = (who, action, target, href, ago) => db.run('INSERT INTO activity (user_id,action,target,href,at) VALUES (?,?,?,?,?)', who, action, target, href, now - ago * H);

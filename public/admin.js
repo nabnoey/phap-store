@@ -186,3 +186,14 @@ $$('[data-stockform]').forEach((f) => {
 $$('form[method=post]').forEach((f) => f.addEventListener('submit', (e) => { if (e.submitter?.formTarget === '_blank') return; if (f.dataset.sent) return e.preventDefault(); f.dataset.sent = '1'; }));
 addEventListener('pageshow', () => $$('form[data-sent]').forEach((f) => delete f.dataset.sent));
 $('[aria-invalid=true]')?.focus();
+
+// เลขพัสดุตัวอย่างเปลี่ยนตามขนส่งที่เลือก เลขที่พิมพ์เองไม่ถูกแตะ
+const swapMock = (box, mocks, carrier) => { if (!box.value.trim() || Object.values(mocks).includes(box.value.trim().toUpperCase())) box.value = mocks[carrier] || box.value; };
+$$('form[data-mocks]').forEach((f) => f.elements.carrier.addEventListener('change', (e) => swapMock(f.elements.tracking, JSON.parse(f.dataset.mocks), e.target.value)));
+$$('[data-ship]').forEach((f) => {
+  const all = f.elements.carrier, rows = $$('[data-track]', f), by = (b) => f.elements[`c_${b.dataset.track}`].value || all.value, put = (b) => swapMock(b, JSON.parse(b.dataset.mocks), by(b));
+  $('[data-fill]', f)?.addEventListener('click', () => rows.forEach(put));
+  f.addEventListener('change', (e) => { if (e.target.matches('select')) rows.filter((b) => b.value.trim() && (e.target === all || e.target.name === `c_${b.dataset.track}`)).forEach(put); });
+});
+// เมนูยาวกว่าจอ เปิดหน้าใหม่แล้วยังเห็นว่าอยู่ตรงไหน
+$('.side [aria-current]')?.scrollIntoView({ block: 'nearest' });

@@ -44,3 +44,9 @@ test('ไฟล์ CSV สต็อกมีครบทุกตัวเลื
   const v = pick(); assert.ok(rows.some((l) => l.includes(`,${v.sku},`) && l.includes(`,${v.stock},`)));
 });
 test('ประวัติสต็อกรวมแล้วเท่ากับยอดคงเหลือของทุกตัวเลือก', () => ledgerIsRight(x.db));
+
+test('ตารางสต็อกมีช่องสถานะ ทุกแถวบอกสถานะตรงกับยอด', async () => {
+  const a = await as('admin'), [v, w] = x.db.all('SELECT v.id FROM variants v JOIN products p ON p.id = v.product_id WHERE v.active = 1 AND p.active = 1 ORDER BY v.id LIMIT 2').map((k) => k.id), low = Number(x.db.get("SELECT value FROM settings WHERE key = 'low_stock'")?.value || 3); x.db.run('UPDATE variants SET stock = 0 WHERE id = ?', v); x.db.run('UPDATE variants SET stock = ? WHERE id = ?', low, w);
+  const t = (await a.get('/admin/stock')).text, head = /<thead>[\s\S]*?<\/thead>/.exec(t)[0], cols = (h) => h.match(/<t[hd][ >]/g).length, rows = t.match(/<tr><td>[\s\S]*?<\/tr>/g); assert.match(head, /จองไว้<\/th><th class="stock__wide stock__state">สถานะ<\/th><th class="num">พร้อมขาย/); assert.ok(rows.length > 5 && rows.every((r) => cols(r) === cols(head)), 'จำนวนช่องตรงกับหัวตาราง'); assert.match(t, /colspan="10"/);
+  for (const r of rows) { const n = Number(/data-now="(\d+)"/.exec(r)[1]), state = /stock__state"><span class="tag[^>]*>([^<]+)/.exec(r)[1]; if (state !== 'ปิดขาย') assert.equal(state, n === 0 ? 'หมด' : n <= low ? 'ใกล้หมด' : 'ปกติ'); }
+});

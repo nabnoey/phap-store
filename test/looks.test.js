@@ -66,3 +66,8 @@ test('หมวดบอกได้ว่าใช้เป็นอะไร�
   const a = await as('manager'), k = x.db.get("SELECT * FROM categories WHERE slug = 'hats'"); await a.get('/admin/categories'); await a.done(`/admin/categories/${k.id}`, { do: 'save', name: k.name, slug: k.slug, parent: k.parent_id, role: 'bag' }); assert.equal(byIds(x.db, [P('washed-cap').id])[0].role, 'bag'); await a.post(`/admin/categories/${k.id}`, { do: 'save', name: k.name, slug: k.slug, parent: k.parent_id, role: 'nose' }); assert.equal(x.db.get('SELECT role FROM categories WHERE id = ?', k.id).role, 'bag'); await a.done(`/admin/categories/${k.id}`, { do: 'save', name: k.name, slug: k.slug, parent: k.parent_id, role: '' }); assert.equal(byIds(x.db, [P('washed-cap').id])[0].role, 'extra');
 });
 test('สต็อกตรงกับประวัติหลังผ่านทุกอย่างข้างบน', () => ledgerIsRight(x.db));
+
+test('แบนเนอร์เลื่อน: แผ่นมาจากของที่เปิดอยู่จริง ปิดแล้วแผ่นนั้นหายไป', async () => {
+  const c = client(), kinds = (t) => [...t.matchAll(/promo--(deal|looks|codes)"/g)].map((m) => m[1]), t = (await c.get('/')).text, n = kinds(t).length + 1; assert.deepEqual(kinds(t), ['deal', 'looks', 'codes']); assert.equal(t.match(/<li class="slide /g).length, n); assert.equal(t.match(/data-slide-to=/g).length, n); assert.equal(t.match(/<h1/g).length, 1, 'หัวข้อใหญ่มีอันเดียว'); assert.match(t, /แผ่นที่ 1 จาก 4/);
+  x.db.run('UPDATE coupons SET active = 0'); x.db.run('UPDATE looks SET active = 0'); assert.deepEqual(kinds((await c.get('/')).text), ['deal']); x.db.run('DELETE FROM deals'); x.db.run('UPDATE products SET compare_at = NULL'); const one = (await c.get('/')).text; assert.deepEqual(kinds(one), []); assert.doesNotMatch(one, /data-slides/, 'เหลือแผ่นเดียวไม่ต้องมีปุ่มเลื่อน'); assert.match(one, /class="promo"/);
+});

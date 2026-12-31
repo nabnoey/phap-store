@@ -19,6 +19,10 @@
   --shadow-pop: 0 12px 32px color-mix(in oklab, var(--color-ink) 16%, transparent);
   /* ผ้าลายตารางชมพู ลายเซ็นของร้าน */
   --check: oklch(74% 0.130 5 / 0.42); --gingham: repeating-linear-gradient(90deg, var(--check) 0 10px, transparent 10px 20px), repeating-linear-gradient(0deg, var(--check) 0 10px, transparent 10px 20px);
+  /* ผ้าลายเดียวกันคนละสี ใช้แยกแผ่นของแบนเนอร์ */
+  --check-butter: oklch(82% 0.135 92 / 0.45); --gingham-butter: repeating-linear-gradient(90deg, var(--check-butter) 0 10px, transparent 10px 20px), repeating-linear-gradient(0deg, var(--check-butter) 0 10px, transparent 10px 20px);
+  --check-sky: oklch(76% 0.075 235 / 0.42); --gingham-sky: repeating-linear-gradient(90deg, var(--check-sky) 0 10px, transparent 10px 20px), repeating-linear-gradient(0deg, var(--check-sky) 0 10px, transparent 10px 20px);
+  --check-moss: oklch(80% 0.085 150 / 0.42); --gingham-moss: repeating-linear-gradient(90deg, var(--check-moss) 0 10px, transparent 10px 20px), repeating-linear-gradient(0deg, var(--check-moss) 0 10px, transparent 10px 20px);
   --font-display: "Maitree", ui-serif, Georgia, serif; --font-body: "Anuphan", ui-sans-serif, system-ui, sans-serif;
   --radius-card: 12px; --radius-field: 8px; --radius-pill: 999px;
 }

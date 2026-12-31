@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 
 export const mood = (l) => (l.mood ? html`<span class="mood mood--${l.mood}">${MOODS[l.mood]}</span>` : html`<span class="mood">${l.tag ? `#${l.tag}` : 'แมตช์ให้'}</span>`);
 // ตัวเด่นของชุดคือเสื้อหรือเดรส ใช้รูปใหญ่
-const lead = (items) => { const first = ['dress', 'top', 'outer', 'bottom'].map((r) => items.find((p) => p.role === r)).find(Boolean) || items[0]; return [first, ...items.filter((p) => p !== first)]; };
+export const lead = (items) => { const first = ['dress', 'top', 'outer', 'bottom'].map((r) => items.find((p) => p.role === r)).find(Boolean) || items[0]; return [first, ...items.filter((p) => p !== first)]; };
 export const outfit = (l) => {
   const [big, ...rest] = lead(l.items), side = rest.slice(0, 3), more = rest.length - side.length;
   return html`<article class="outfit"><div class="outfit__pics">${photo(big, { sizes: '(min-width: 64rem) 14rem, 45vw', alt: '' })}<span class="outfit__side">${side.map((p) => photo(p, { sizes: '(min-width: 64rem) 9rem, 28vw', alt: '' }))}</span>${more > 0 ? html`<b class="outfit__more">+${num(more)}</b>` : ''}</div>

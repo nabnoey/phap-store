@@ -1,14 +1,16 @@
 // ใบปะหน้าและใบแพ็กสินค้า พิมพ์ทีเดียวหลายออเดอร์
 import { html, raw, num, baht, datetime } from '../../lib/html.js';
-import { oneOf } from '../../lib/input.js';
+import { oneOf, DAY } from '../../lib/input.js';
+import { barcodeSvg } from '../../lib/barcode.js';
+import { isMock, mockTracking } from '../../lib/parcel.js';
 import { qrSvg } from '../../lib/qr.js';
 import { ShopError, SHIP, METHODS, PAYMENT } from '../../lib/store.js';
 import { sizeName, img } from '../../views/layout.js';
 import { icon } from '../../views/icons.js';
 import { COD_DUE } from './orders.js';
 
-const KIND = { label: ['ใบปะหน้า', 'กระดาษ 100 x 150 มม. หนึ่งใบต่อออเดอร์ เป็นใบของร้าน ใช้แทนใบของบริษัทขนส่งไม่ได้'], slip: ['ใบแพ็กสินค้า', 'กระดาษ A4 ใส่ไว้ในกล่องให้ลูกค้าตรวจของ ไม่มีราคาถ้าเป็นของขวัญ'] };
-const SHOWN = 4; // รายการบนใบปะหน้า ที่เหลือบอกเป็นจำนวน
+const KIND = { label: ['ใบปะหน้า', 'กระดาษ 100 x 150 มม. หนึ่งใบต่อออเดอร์ เลขพัสดุเป็นตัวอย่าง ส่งจริงต้องใช้ใบของบริษัทขนส่ง'], slip: ['ใบแพ็กสินค้า', 'กระดาษ A4 ใส่ไว้ในกล่องให้ลูกค้าตรวจของ ไม่มีราคาถ้าเป็นของขวัญ'] };
+const SHOWN = 3; // รายการบนใบปะหน้า ที่เหลือบอกเป็นจำนวน
 const tel = (s) => (/^0\d{9}$/.test(s) ? `${s.slice(0, 3)} ${s.slice(3, 6)} ${s.slice(6)}` : s);
 
 export default function ({ get }, db) {
@@ -18,12 +20,18 @@ export default function ({ get }, db) {
     const items = Map.groupBy(db.all(`SELECT i.*, v.sku, EXISTS (SELECT 1 FROM order_tags t WHERE t.order_id = i.order_id AND t.tag LIKE '%ของขวัญ%') gift FROM order_items i LEFT JOIN variants v ON v.id = i.variant_id WHERE i.order_id IN (${os.map((o) => o.id).join(',')}) ORDER BY i.id`), (i) => i.order_id);
     const count = (o) => items.get(o.id).reduce((a, i) => a + i.qty, 0), what = (i) => `${i.color}, ${sizeName(i.size)}`;
 
+    // คิวแพ็ก: ลำดับของออเดอร์ในวันนั้น A ส่งธรรมดา E ส่งด่วน ใช้จับคู่กล่องกับใบ
+    const day = (t) => Math.floor((t + 252e5) / DAY) * DAY - 252e5, queue = (o) => `${o.ship_method === 'express' ? 'E' : 'A'}${String(db.get('SELECT COUNT(*) n FROM orders WHERE created_at >= ? AND id <= ? AND created_at < ?', day(o.created_at), o.id, day(o.created_at) + DAY).n).padStart(2, '0')}`;
+    // รหัสเส้นทางจำลองจากรหัสไปรษณีย์ บริษัทขนส่งจริงกำหนดเอง
+    const route = (o) => { const sum = [...o.district].reduce((a, x) => a + x.charCodeAt(0), 0); return [`${o.postcode.slice(0, 2)}${'ABCDEF'[sum % 6]}`, o.postcode, String(1 + (sum % 24)).padStart(2, '0')]; };
     // ชื่อหรือที่อยู่ยาวย่อตัวอักษรลง ที่อยู่บนกล่องต้องอ่านได้ครบเสมอ
-    const label = (o) => { const its = items.get(o.id), due = COD_DUE(o), long = o.line.length + o.district.length > 110 || o.name.length > 40; return html`<article class="label"><header class="label__top"><b>${s.name}</b><span>${SHIP[o.ship_method]}</span></header>
-<section class="label__from"><h2>ผู้ส่ง</h2><p><b>${s.name}</b> ${tel(s.phone)}</p><p>${s.address}</p></section>
-<section class="label__to ${long ? 'label__to--long' : ''}"><h2>ผู้รับ</h2><p class="label__name">${o.name}</p><p class="label__tel">${tel(o.phone)}</p><p class="label__addr">${o.line}<br>${o.district}</p><div class="label__zone"><b>${o.province}</b><p class="label__zip" role="img" aria-label="รหัสไปรษณีย์ ${o.postcode}">${[...o.postcode].map((d) => html`<span>${d}</span>`)}</p></div></section>
+    const label = (at) => { const carrier = at.carrier || s.carrierList[0], o = { ...at, carrier, tracking: at.tracking || mockTracking(carrier, at.id) }, its = items.get(o.id), due = COD_DUE(o), size = o.line.length + o.district.length, long = size > 90 || o.name.length > 34, max = size > 150, room = max ? 2 : SHOWN, [hub, zone, run] = route(o), shown = its.length > room ? its.slice(0, room - 1) : its; return html`<article class="label">
+<header class="label__route">${raw(qrSvg(o.number, `QR เลขออเดอร์ ${o.number}`))}<div><p class="label__sort">${hub}<b>${zone}</b>${run}</p>${raw(barcodeSvg(o.tracking, `บาร์โค้ดเลขพัสดุ ${o.tracking}`))}<p class="label__track">${o.tracking}</p></div></header>
 ${due ? html`<p class="label__cod"><span>เก็บเงินปลายทาง</span><b>${baht(due)}</b></p>` : html`<p class="label__cod label__cod--no">ชำระแล้ว ไม่ต้องเก็บเงิน</p>`}
-<footer class="label__foot"><div><p class="label__no">${o.number}</p>${o.tracking ? html`<p>พัสดุ <b>${o.tracking}</b></p>` : ''}<p>รวม ${num(count(o))} ชิ้น</p><ul>${its.slice(0, SHOWN).map((i) => html`<li><span>${i.name} ${what(i)}</span><b>x${num(i.qty)}</b></li>`)}${its.length > SHOWN ? html`<li>และอีก ${num(its.length - SHOWN)} รายการ</li>` : ''}</ul></div>${raw(qrSvg(o.number, `QR เลขออเดอร์ ${o.number}`))}</footer></article>`; };
+<section class="label__from"><div><h2>ผู้ส่ง</h2><p><b>${s.name}</b> ${tel(s.phone)}</p><p>${s.address}</p></div><p class="label__by"><b>${o.carrier}</b><span>${SHIP[o.ship_method]}</span></p></section>
+<section class="label__to ${long ? 'label__to--long' : ''} ${max ? 'label__to--max' : ''}"><h2>ผู้รับ</h2><p class="label__name">${o.name}</p><p class="label__tel">${tel(o.phone)}</p><p class="label__addr">${o.line}<br>${o.district}</p><div class="label__zone"><b>${o.province}</b><p class="label__zip" role="img" aria-label="รหัสไปรษณีย์ ${o.postcode}">${[...o.postcode].map((d) => html`<span>${d}</span>`)}</p></div></section>
+<section class="label__pack"><p class="label__queue"><b>${queue(o)}</b><span>คิวแพ็ก</span></p><div>${raw(barcodeSvg(o.number, `บาร์โค้ดเลขออเดอร์ ${o.number}`))}<p>เลขออเดอร์ <b class="label__no">${o.number}</b></p></div></section>
+<footer class="label__foot"><ul>${shown.map((i) => html`<li><span>${i.name} ${what(i)}</span><b>x${num(i.qty)}</b></li>`)}${its.length > room ? html`<li><span>และอีก ${num(its.length - shown.length)} รายการ</span></li>` : ''}</ul><p class="label__meta"><span>รวม ${num(count(o))} ชิ้น</span><span>พิมพ์ ${datetime(Date.now())}</span>${isMock(o) ? html`<span>เลขพัสดุตัวอย่าง</span>` : ''}</p></footer></article>`; };
 
     const slip = (o) => { const its = items.get(o.id), gift = its.some((i) => i.gift); return html`<article class="slip"><header class="slip__head"><div><b class="slip__brand">${s.name}</b><p>${s.address}<br>${tel(s.phone)} ${s.email}</p></div><div class="slip__doc"><h2>ใบแพ็กสินค้า</h2><p class="slip__no">${o.number}</p><p>สั่งเมื่อ ${datetime(o.created_at)}</p></div></header>
 <div class="slip__info"><section><h3>ส่งถึง</h3><p><b>${o.name}</b><br>${tel(o.phone)}<br>${o.line}<br>${o.district} ${o.province} ${o.postcode}</p></section><section><h3>การจัดส่ง</h3><p><b>${SHIP[o.ship_method]}</b>${o.tracking ? html`<br>${o.carrier || 'ขนส่ง'}<br>${o.tracking}` : ''}</p></section>${gift ? '' : html`<section><h3>การชำระเงิน</h3><p><b>${METHODS[o.method]}</b><br>${PAYMENT[o.payment]}</p></section>`}</div>

@@ -6,22 +6,26 @@ import { isLate, work } from '../lib/work.js';
 import { csrf, flashBar, img, leaveButton, leaveSheet } from './layout.js';
 import { icon } from './icons.js';
 
-// [สิทธิ์ที่ต้องมี, ลิงก์, ไอคอน, ชื่อ, ตัวเลขงานค้าง]
+// เรียงตามที่ใช้บ่อย หัวข้อบอกว่าเรื่องนั้นอยู่ตรงไหน
+// [หัวข้อ, [สิทธิ์ที่ต้องมี, ลิงก์, ไอคอน, ชื่อ, ตัวเลขงานค้าง]...]
 const MENU = [
-  [['orders', '/admin', 'today', 'งานวันนี้'], ['orders', '/admin/orders', 'orders', 'ออเดอร์', (w, c) => w.processing + (c.can('money') ? w.review : 0)], ['money', '/admin/returns', 'returns', 'คืนสินค้า', (w) => w.requested], ['customers', '/admin/customers', 'customers', 'ลูกค้า']],
-  [['products', '/admin/products', 'products', 'สินค้า'], ['stock', '/admin/stock', 'stock', 'สต็อก', (w) => w.low + w.out], ['products', '/admin/categories', 'categories', 'หมวดสินค้า']],
-  [['marketing', '/admin/looks', 'match', 'แมตช์ชุด'], ['marketing', '/admin/deals', 'bolt', 'แฟลชเซล'], ['marketing', '/admin/coupons', 'coupons', 'คูปอง'], ['marketing', '/admin/reviews', 'reviews', 'รีวิว', (w) => w.reviews], ['reports', '/admin/reports', 'reports', 'รายงาน']],
-  [['settings', '/admin/settings', 'settings', 'ตั้งค่าร้าน'], ['team', '/admin/team', 'team', 'ทีมงาน'], ['team', '/admin/log', 'log', 'บันทึกการทำงาน']],
+  ['ภาพรวม', ['orders', '/admin', 'today', 'งานวันนี้'], ['reports', '/admin/reports', 'reports', 'รายงาน']],
+  ['ขายและจัดส่ง', ['orders', '/admin/orders', 'orders', 'ออเดอร์', (w, c) => w.processing + (c.can('money') ? w.review : 0)], ['money', '/admin/returns', 'returns', 'คืนสินค้า', (w) => w.requested], ['customers', '/admin/customers', 'customers', 'ลูกค้า']],
+  ['คลังสินค้า', ['stock', '/admin/stock', 'stock', 'เช็กสต็อก', (w) => w.low + w.out], ['stock', '/admin/stock?mode=count', 'count', 'นับสต็อก'], ['stock', '/admin/stock/history', 'log', 'ประวัติเข้าออก']],
+  ['สินค้าหน้าร้าน', ['products', '/admin/products', 'products', 'สินค้า'], ['products', '/admin/categories', 'categories', 'หมวดสินค้า'], ['marketing', '/admin/reviews', 'reviews', 'รีวิว', (w) => w.reviews]],
+  ['โปรโมชัน', ['marketing', '/admin/deals', 'bolt', 'แฟลชเซล'], ['marketing', '/admin/coupons', 'coupons', 'คูปอง'], ['marketing', '/admin/looks', 'match', 'แมตช์ชุด']],
+  ['จัดการร้าน', ['settings', '/admin/settings', 'settings', 'ตั้งค่าร้าน'], ['team', '/admin/team', 'team', 'ทีมงาน'], ['team', '/admin/log', 'log', 'บันทึกการทำงาน']],
 ];
 const DOCK = ['/admin', '/admin/orders', '/admin/products', '/admin/stock'];
 
 function shell(c, { flash }, body) {
-  const w = (c.work ??= work(c.db)), on = (href) => c.path === href || (href !== '/admin' && c.path.startsWith(`${href}/`));
-  const groups = MENU.map((g) => g.filter(([area]) => c.can(area))).filter((g) => g.length), all = groups.flat();
+  const w = (c.work ??= work(c.db)), all = MENU.flatMap(([, ...g]) => g).filter(([area]) => c.can(area)), here = c.path === '/admin/stock' && c.query.get('mode') === 'count' ? '/admin/stock?mode=count' : c.path;
+  // หน้าย่อยนับเป็นเมนูที่ลิงก์ตรงที่สุด เช่น ประวัติเข้าออก ไม่ใช่เช็กสต็อก
+  const now = all.map((m) => m[1]).filter((href) => here === href || (href !== '/admin' && here.startsWith(`${href}/`))).sort((a, b) => b.length - a.length)[0], on = (href) => href === now;
   const link = ([, href, pic, name, count]) => { const n = count?.(w, c) || 0; return html`<a href="${href}" ${on(href) ? raw('aria-current="page"') : ''}>${icon(pic)}<span>${name}</span>${n ? html`<b class="side__n"><span class="visually-hidden">ค้าง </span>${num(n)}</b>` : ''}</a>`; };
-  const nav = groups.map((g) => html`<div class="side__group">${g.map(link)}</div>`);
+  const nav = MENU.map(([name, ...g]) => [name, g.filter((m) => all.includes(m))]).filter(([, g]) => g.length).map(([name, g]) => html`<div class="side__group"><p class="side__name">${name}</p>${g.map(link)}</div>`);
   const me = html`<div class="side__me"><p><b>${c.user.name}</b><span class="muted">${ROLES[c.staff][0]}</span></p>${leaveButton(icon('exit'), 'class="iconbtn" aria-label="ออกจากระบบ" title="ออกจากระบบ"')}</div>`;
-  const dock = all.filter((m) => DOCK.includes(m[1]));
+  const dock = DOCK.map((href) => all.find((m) => m[1] === href)).filter(Boolean);
   return html`<div class="app"><aside class="side"><a class="side__mark" href="/admin">${c.cfg.name}<span>หลังร้าน</span></a><nav class="side__nav" aria-label="เมนูหลังร้าน">${nav}</nav>${me}</aside>
 <div class="work"><header class="top"><a class="top__mark" href="/admin">${c.cfg.name}</a><form class="top__find" method="get" action="/admin/search" role="search"><label class="visually-hidden" for="find">ค้นหาทั้งร้าน</label><input id="find" name="q" type="search" placeholder="ค้นหาออเดอร์ ลูกค้า สินค้า" value="${c.path === '/admin/search' ? c.query.get('q') || '' : ''}" autocomplete="off"><kbd class="with-js" aria-hidden="true">Ctrl K</kbd></form><a class="top__shop" href="${c.site}/">${icon('shop')}<span>ดูหน้าร้าน</span></a></header>
 ${c.cfg.open ? '' : html`<p class="shut">ร้านพักรับออเดอร์อยู่ ลูกค้าสั่งซื้อไม่ได้ ${c.can('settings') ? html`<a href="/admin/settings?tab=rules">เปิดรับออเดอร์</a>` : ''}</p>`}${c.notice() ? html`<p class="shut">${c.notice()}</p>` : ''}${flashBar(flash)}<main id="main" class="adm">${body}</main></div></div>
