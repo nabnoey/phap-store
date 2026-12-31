@@ -187,3 +187,4 @@ main:has(.two, .acct, .narrow.box) { display: flow-root; background: var(--color
 .passmatch { margin-top: calc(-1 * var(--space-xs)); color: var(--color-error); font-size: var(--text-sm); font-weight: 500; } .passmatch.is-ok { color: var(--on-moss); }
 /* จอโทรศัพท์: กรอบข้อความบนภาพหน้าแรกเล็กลง เห็นชุดในภาพมากขึ้น */
 @media (max-width: 40rem) { .promo__text { gap: 6px; margin: var(--space-sm); padding: 6px var(--space-sm) 10px; border-radius: 10px; } .promo__text h1 { font-size: 1.1875rem; line-height: 1.4; } .promo__go { gap: 6px; } .promo__go .btn { min-height: 34px; padding-inline: var(--space-sm); font-size: var(--text-xs); } }
+.forgot { margin-top: calc(-1 * var(--space-xs)); text-align: right; font-size: var(--text-sm); }

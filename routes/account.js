@@ -6,7 +6,7 @@ import { shots } from '../views/reviews.js';
 import { EDITS_MAX, shotsOf } from '../lib/reviews.js';
 import { icon } from '../views/icons.js';
 import { gotIt } from './checkout.js';
-import { PASS_HINT, PASS_RULES, passMisses, hashPassword, verifyPassword, login, createSession, limiter } from '../lib/auth.js';
+import { PASS_HINT, PASS_RULES, passMisses, RESET_MIN, DAY, makeReset, findReset, useReset, hashPassword, verifyPassword, login, createSession, limiter } from '../lib/auth.js';
 import { validateAddress, phoneOf, PHONE_HELP, ShopError, STATUS } from '../lib/store.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -20,7 +20,7 @@ const checkPass = (c) => { const pw = c.f('password', 200), miss = passMisses(pw
 export default function (r, db) {
   const tries = limiter(8, 15 * 6e4);
   const next = (c) => safePath(c.query.get('next') || c.f?.('next'), '/account');
-  const loginPage = (c, v = {}, error, status = 200) => c.render({ title: 'เข้าสู่ระบบ' }, html`<div class="container page narrow box">${from(c, '/')}<h1 class="page-head">เข้าสู่ระบบ</h1>${error ? html`<p class="alert" role="alert">${error}</p>` : ''}<form class="form" method="post" action="/login">${csrf(c)}<input type="hidden" name="next" value="${next(c)}">${field('email', 'อีเมล', { value: v.email, type: 'email', attrs: 'autocomplete="email"' })}${field('password', 'รหัสผ่าน', { type: 'password', attrs: 'autocomplete="current-password"' })}<button class="btn btn--primary" type="submit">เข้าสู่ระบบ</button></form><p>ยังไม่มีบัญชี <a href="/register?next=${encodeURIComponent(next(c))}">สมัครสมาชิก</a></p></div>`, status);
+  const loginPage = (c, v = {}, error, status = 200) => c.render({ title: 'เข้าสู่ระบบ' }, html`<div class="container page narrow box">${from(c, '/')}<h1 class="page-head">เข้าสู่ระบบ</h1>${error ? html`<p class="alert" role="alert">${error}</p>` : ''}<form class="form" method="post" action="/login">${csrf(c)}<input type="hidden" name="next" value="${next(c)}">${field('email', 'อีเมล', { value: v.email, type: 'email', attrs: 'autocomplete="email"' })}${field('password', 'รหัสผ่าน', { type: 'password', attrs: 'autocomplete="current-password"' })}<p class="forgot"><a href="/forgot">ลืมรหัสผ่าน</a></p><button class="btn btn--primary" type="submit">เข้าสู่ระบบ</button></form><p>ยังไม่มีบัญชี <a href="/register?next=${encodeURIComponent(next(c))}">สมัครสมาชิก</a></p></div>`, status);
   r.get('/login', (c) => (c.user ? c.redirect(next(c)) : loginPage(c)));
   r.post('/login', async (c) => {
     const email = c.f('email').toLowerCase(), keys = [`e:${email}`, `i:${c.ip}`];
@@ -43,6 +43,28 @@ export default function (r, db) {
     if (db.get('SELECT 1 x FROM users WHERE email = ?', v.email)) return regPage(c, v, { email: 'อีเมลนี้มีบัญชีแล้ว ลองเข้าสู่ระบบ' }, 422);
     const id = Number(db.run('INSERT INTO users (email,name,pass,created_at) VALUES (?,?,?,?)', v.email, v.name, pass, Date.now()).lastInsertRowid);
     c.use(login(db, c.session, id)); c.redirect(next(c));
+  });
+  // ลืมรหัสผ่าน: ตอบเหมือนกันเสมอ ไม่บอกว่าอีเมลไหนมีบัญชี และจำกัดจำนวนกันคนเอา Gmail ของร้านไปรบกวนคนอื่น
+  const asked = limiter(4, 36e5), fromIp = limiter(12, 36e5), daily = limiter(40, DAY), plain = (c, title, body, status = 200) => { c.res.setHeader('referrer-policy', 'no-referrer'); c.render({ title }, html`<div class="container page narrow box">${body}</div>`, status); };
+  const forgotPage = (c, email = '', error, status = 200) => plain(c, 'ลืมรหัสผ่าน', html`${back('/login', 'เข้าสู่ระบบ')}<h1 class="page-head">ลืมรหัสผ่าน</h1>${c.mail ? html`<p>ใส่อีเมลที่ใช้สมัคร เราจะส่งลิงก์ไปให้ตั้งรหัสใหม่</p><form class="form" method="post" action="/forgot">${csrf(c)}${field('email', 'อีเมล', { value: email, error, type: 'email', attrs: 'autocomplete="email"' })}<button class="btn btn--primary" type="submit">ส่งลิงก์</button></form>` : html`<p>ร้านนี้ยังส่งอีเมลไม่ได้ ติดต่อร้านที่ ${c.cfg.phone} หรือ ${c.cfg.email}</p>`}`, status);
+  r.get('/forgot', (c) => forgotPage(c));
+  r.post('/forgot', (c) => {
+    if (!c.mail) return forgotPage(c);
+    const email = c.f('email').toLowerCase(); if (!EMAIL.test(email)) return forgotPage(c, email, 'กรอกอีเมลให้ครบ เช่น name@example.com', 422);
+    if (fromIp.blocked(c.ip) || asked.blocked(email)) return forgotPage(c, email, 'ขอลิงก์หลายครั้งเกินไป รอ 1 ชั่วโมงแล้วลองใหม่', 429);
+    fromIp.fail(c.ip); asked.fail(email); const u = db.get('SELECT id, email, name FROM users WHERE email = ?', email);
+    if (u && daily.blocked('all')) console.error('วันนี้ส่งลิงก์ตั้งรหัสใหม่ครบจำนวนแล้ว');
+    else if (u) { daily.fail('all'); c.mail({ to: u.email, name: u.name, link: `${c.base}/reset/${makeReset(db, u.id)}` }).catch((e) => console.error('ส่งอีเมลตั้งรหัสใหม่ไม่สำเร็จ:', e.message)); }
+    plain(c, 'ดูอีเมลของคุณ', html`${back('/login', 'เข้าสู่ระบบ')}<h1 class="page-head">ดูอีเมลของคุณ</h1><p>ถ้า <b>${email}</b> มีบัญชีกับร้าน เราส่งลิงก์ตั้งรหัสใหม่ไปแล้ว ใช้ได้ภายใน ${RESET_MIN} นาที</p><p class="muted">ไม่เจออีเมลใน 5 นาที ลองดูในกล่องสแปม หรือตรวจว่าใส่อีเมลที่ใช้สมัครจริง</p><p><a class="btn" href="/forgot">ลองอีเมลอื่น</a></p>`);
+  });
+  const resetPage = (c, u, e = {}, status = 200) => plain(c, 'ตั้งรหัสผ่านใหม่', html`<h1 class="page-head">ตั้งรหัสผ่านใหม่</h1><p>ของบัญชี <b>${u.email}</b></p><form class="form" method="post" action="/reset/${c.params.token}" data-newpass="${RULES}">${csrf(c)}<input type="hidden" name="username" value="${u.email}" autocomplete="username">${newPass('รหัสผ่านใหม่', e)}<button class="btn btn--primary" type="submit">บันทึกรหัสใหม่</button></form>`, status);
+  const deadLink = (c) => plain(c, 'ลิงก์ใช้ไม่ได้แล้ว', html`<h1 class="page-head">ลิงก์นี้ใช้ไม่ได้แล้ว</h1><p>ลิงก์ใช้ได้ครั้งเดียวและภายใน ${RESET_MIN} นาที ขอลิงก์ใหม่ได้เลย</p><p><a class="btn btn--primary" href="/forgot">ขอลิงก์ใหม่</a></p>`, 410);
+  // เปิดลิงก์เฉยๆ ยังไม่ถือว่าใช้ เพราะโปรแกรมอีเมลบางตัวเปิดลิงก์ตรวจให้ก่อน
+  r.get('/reset/:token', (c) => { const u = findReset(db, c.params.token); return u ? resetPage(c, u) : deadLink(c); });
+  r.post('/reset/:token', async (c) => {
+    const u = findReset(db, c.params.token); if (!u) return deadLink(c); const e = checkPass(c); if (e.password || e.confirm) return resetPage(c, u, e, 422);
+    if (!useReset(db, c.params.token, await hashPassword(c.f('password', 200)))) return deadLink(c);
+    tries.clear(`e:${u.email.toLowerCase()}`); if (c.session.user_id === u.id) c.use(createSession(db)); c.flash('ตั้งรหัสใหม่แล้ว เข้าสู่ระบบด้วยรหัสใหม่ได้เลย'); c.redirect('/login');
   });
   r.post('/logout', (c) => { db.run('DELETE FROM sessions WHERE id = ?', c.session.id); c.use(createSession(db)); c.redirect('/'); });
 

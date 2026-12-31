@@ -8,6 +8,7 @@ import { createRouter, parseCookies, readForm, HttpError } from './lib/http.js';
 import { createSession, findSession, cleanup } from './lib/auth.js';
 import { cartCount, closeShipped, expirePending, ShopError } from './lib/store.js';
 import { cfg } from './lib/settings.js';
+import { mailer } from './lib/mail.js';
 import { allowed, roleOf } from './lib/staff.js';
 import { handoff, HostError, hosting, ipOf, lockDemoAccounts, ownPage, syncNow } from './lib/host.js';
 import { page } from './views/layout.js';
@@ -28,7 +29,7 @@ const HEADERS = {
 const REVIEW_LIMIT = 40 * 1024 * 1024, CHUNK = 2 * 1024 * 1024;
 const same = (a, b) => { const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b ?? '')); return x.length === y.length && timingSafeEqual(x, y); };
 
-export function createApp(db, { secure = false, ipHeaders = [], site = '', gate = null, notice = () => '' } = {}) {
+export function createApp(db, { secure = false, ipHeaders = [], site = '', gate = null, notice = () => '', base = '', mail = null } = {}) {
   const router = createRouter();
   for (const register of [shop, checkout, account, admin]) register(router, db);
 
@@ -37,7 +38,7 @@ export function createApp(db, { secure = false, ipHeaders = [], site = '', gate 
     const url = new URL(req.url, 'http://localhost');
     for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
     res.setHeader('cache-control', 'private, no-store'); // มีตะกร้าและบัญชีของแต่ละคน ห้ามใครจำแทน รูปกับไฟล์หน้าตาเว็บตั้งค่าของตัวเองทับ
-    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeaders), from: ownPage(req, site), site, notice, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
+    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeaders), from: ownPage(req, site), site, notice, base, mail: base ? mail : null, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       if (res.headersSent) return;
       res.writeHead(status, { 'content-type': type, ...extra });
@@ -124,6 +125,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     at.gate = handoff(at.handKey, () => syncNow(file), () => { console.log('ส่งต่อให้เครื่องใหม่'); close(); setTimeout(() => process.exit(1), 3e5); });
     // เปิดเฉพาะในเครื่อง ตั้ง HOST=0.0.0.0 ถ้าต้องการให้เครื่องอื่นเข้าได้
     if (!at.lasting) console.log('ข้อมูลเก็บชั่วคราว ร้านจะกลับเป็นข้อมูลตัวอย่างทุกครั้งที่เครื่องรีสตาร์ต');
+    at.mail = mailer(process.env, at);
     const srv = createApp(db, at).listen(at.port, at.host, () => console.log(at.open ? `ร้านเปิดแล้วที่พอร์ต ${at.port} ข้อมูลอยู่ที่ ${at.dir}` : `ร้านเปิดที่ http://localhost:${at.port}`));
     // โฮสต์สั่งปิดตอนอัปเดตร้าน ปิดฐานข้อมูลให้เรียบร้อยก่อนออก
     for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { srv.close(); srv.closeAllConnections(); close(); process.exit(0); });

@@ -13,9 +13,9 @@ export const png = (name = 'x.png') => new File([PNG], name, { type: 'image/png'
 export const addr = { name: 'แขก ทดลอง', phone: '0812345678', line: '1 ถนนตัวอย่าง', district: 'เมือง', province: 'น่าน', postcode: '55000' };
 const guest = { email: 'guest@example.com', ...addr, ship: 'standard' };
 
-export function shop() {
+export function shop(opts) {
   const x = { db: null }; let srv, base;
-  before(async () => { x.db = openDb(':memory:'); await seed(x.db); srv = createApp(x.db); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); base = x.base = `http://127.0.0.1:${srv.address().port}`; });
+  before(async () => { x.db = openDb(':memory:'); await seed(x.db); srv = createApp(x.db, opts); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); base = x.base = `http://127.0.0.1:${srv.address().port}`; });
   after(() => { srv.closeAllConnections(); srv.close(); });
   // เบราว์เซอร์จำลองหนึ่งเครื่อง: จำคุกกี้และรหัส CSRF จากหน้าล่าสุด
   x.client = () => {
