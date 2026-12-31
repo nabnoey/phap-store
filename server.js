@@ -29,7 +29,7 @@ const HEADERS = {
 const REVIEW_LIMIT = 40 * 1024 * 1024, CHUNK = 2 * 1024 * 1024;
 const same = (a, b) => { const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b ?? '')); return x.length === y.length && timingSafeEqual(x, y); };
 
-export function createApp(db, { secure = false, ipHeaders = [], site = '', gate = null, notice = () => '', base = '', mail = null } = {}) {
+export function createApp(db, { secure = false, ipHeaders = [], site = '', gate = null, notice = () => '', base = '', mail = null, lasting = true } = {}) {
   const router = createRouter();
   for (const register of [shop, checkout, account, admin]) register(router, db);
 
@@ -38,7 +38,7 @@ export function createApp(db, { secure = false, ipHeaders = [], site = '', gate 
     const url = new URL(req.url, 'http://localhost');
     for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
     res.setHeader('cache-control', 'private, no-store'); // มีตะกร้าและบัญชีของแต่ละคน ห้ามใครจำแทน รูปกับไฟล์หน้าตาเว็บตั้งค่าของตัวเองทับ
-    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeaders), from: ownPage(req, site), site, notice, base, mail: base ? mail : null, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
+    const c = { req, res, url, db, query: url.searchParams, path: url.pathname, ip: ipOf(req, ipHeaders), from: ownPage(req, site), site, notice, lasting, base, mail: base ? mail : null, user: null, staff: null, session: null, cartCount: 0, cfg: cfg(db) };
     const send = (status, body, type = 'text/html; charset=utf-8', extra = {}) => {
       if (res.headersSent) return;
       res.writeHead(status, { 'content-type': type, ...extra });

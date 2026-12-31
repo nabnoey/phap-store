@@ -17,6 +17,9 @@ const RULES = JSON.stringify({ hint: PASS_HINT, rules: PASS_RULES }), PASS_ATTRS
 const newPass = (label, e = {}) => html`${field('password', label, { type: 'password', error: e.password, hint: PASS_HINT, attrs: PASS_ATTRS })}${field('confirm', `ยืนยัน${label}`, { type: 'password', error: e.confirm, about: 'passmatch', attrs: PASS_ATTRS })}<p class="passmatch" id="passmatch" role="status" data-match hidden></p>`;
 const checkPass = (c) => { const pw = c.f('password', 200), miss = passMisses(pw), e = {}; if (miss.length) e.password = `รหัสผ่านควรมี${miss.join(' และ')}`; if (pw !== c.f('confirm', 200)) e.confirm = 'รหัสผ่านสองช่องไม่ตรงกัน'; return e; };
 
+// ร้านเดโมบนโฮสต์ฟรีล้างข้อมูลเมื่อหลับ คนที่เคยสมัครไว้จะงงว่าบัญชีหายไปไหน
+const wiped = (c) => (c.lasting ? '' : ' ร้านนี้เป็นเดโม บัญชีที่สมัครไว้ถูกล้างเมื่อร้านหลับหรืออัปเดต ถ้าเคยสมัครแล้ว สมัครใหม่ได้เลย');
+
 export default function (r, db) {
   const tries = limiter(8, 15 * 6e4);
   const next = (c) => safePath(c.query.get('next') || c.f?.('next'), '/account');
@@ -26,7 +29,7 @@ export default function (r, db) {
     const email = c.f('email').toLowerCase(), keys = [`e:${email}`, `i:${c.ip}`];
     if (keys.some((k) => tries.blocked(k))) return loginPage(c, { email }, 'ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่', 429);
     const u = db.get('SELECT id, pass, role FROM users WHERE email = ?', email);
-    if (!(await verifyPassword(c.f('password', 200), u?.pass))) { keys.forEach((k) => tries.fail(k)); return loginPage(c, { email }, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 401); }
+    if (!(await verifyPassword(c.f('password', 200), u?.pass))) { keys.forEach((k) => tries.fail(k)); return loginPage(c, { email }, `อีเมลหรือรหัสผ่านไม่ถูกต้อง${wiped(c)}`, 401); }
     keys.forEach((k) => tries.clear(k)); c.use(login(db, c.session, u.id));
     c.redirect(u.role === 'admin' && next(c) === '/account' ? '/admin' : next(c));
   });
@@ -44,18 +47,20 @@ export default function (r, db) {
     const id = Number(db.run('INSERT INTO users (email,name,pass,created_at) VALUES (?,?,?,?)', v.email, v.name, pass, Date.now()).lastInsertRowid);
     c.use(login(db, c.session, id)); c.redirect(next(c));
   });
-  // ลืมรหัสผ่าน: ตอบเหมือนกันเสมอ ไม่บอกว่าอีเมลไหนมีบัญชี และจำกัดจำนวนกันคนเอา Gmail ของร้านไปรบกวนคนอื่น
+  // ลืมรหัสผ่าน: บอกตรงๆ ว่าไม่มีบัญชีหรือส่งไม่สำเร็จ (หน้าสมัครก็บอกอยู่แล้วว่าอีเมลไหนมีบัญชี) และจำกัดจำนวนกันคนเอา Gmail ของร้านไปรบกวนคนอื่น
   const asked = limiter(4, 36e5), fromIp = limiter(12, 36e5), daily = limiter(40, DAY), plain = (c, title, body, status = 200) => { c.res.setHeader('referrer-policy', 'no-referrer'); c.render({ title }, html`<div class="container page narrow box">${body}</div>`, status); };
   const forgotPage = (c, email = '', error, status = 200) => plain(c, 'ลืมรหัสผ่าน', html`${back('/login', 'เข้าสู่ระบบ')}<h1 class="page-head">ลืมรหัสผ่าน</h1>${c.mail ? html`<p>ใส่อีเมลที่ใช้สมัคร เราจะส่งลิงก์ไปให้ตั้งรหัสใหม่</p><form class="form" method="post" action="/forgot">${csrf(c)}${field('email', 'อีเมล', { value: email, error, type: 'email', attrs: 'autocomplete="email"' })}<button class="btn btn--primary" type="submit">ส่งลิงก์</button></form>` : html`<p>ร้านนี้ยังส่งอีเมลไม่ได้ ติดต่อร้านที่ ${c.cfg.phone} หรือ ${c.cfg.email}</p>`}`, status);
   r.get('/forgot', (c) => forgotPage(c));
-  r.post('/forgot', (c) => {
+  r.post('/forgot', async (c) => {
     if (!c.mail) return forgotPage(c);
     const email = c.f('email').toLowerCase(); if (!EMAIL.test(email)) return forgotPage(c, email, 'กรอกอีเมลให้ครบ เช่น name@example.com', 422);
     if (fromIp.blocked(c.ip) || asked.blocked(email)) return forgotPage(c, email, 'ขอลิงก์หลายครั้งเกินไป รอ 1 ชั่วโมงแล้วลองใหม่', 429);
-    fromIp.fail(c.ip); asked.fail(email); const u = db.get('SELECT id, email, name FROM users WHERE email = ?', email);
-    if (u && daily.blocked('all')) console.error('วันนี้ส่งลิงก์ตั้งรหัสใหม่ครบจำนวนแล้ว');
-    else if (u) { daily.fail('all'); c.mail({ to: u.email, name: u.name, link: `${c.base}/reset/${makeReset(db, u.id)}` }).catch((e) => console.error('ส่งอีเมลตั้งรหัสใหม่ไม่สำเร็จ:', e.message)); }
-    plain(c, 'ดูอีเมลของคุณ', html`${back('/login', 'เข้าสู่ระบบ')}<h1 class="page-head">ดูอีเมลของคุณ</h1><p>ถ้า <b>${email}</b> มีบัญชีกับร้าน เราส่งลิงก์ตั้งรหัสใหม่ไปแล้ว ใช้ได้ภายใน ${RESET_MIN} นาที</p><p class="muted">ไม่เจออีเมลใน 5 นาที ลองดูในกล่องสแปม หรือตรวจว่าใส่อีเมลที่ใช้สมัครจริง</p><p><a class="btn" href="/forgot">ลองอีเมลอื่น</a></p>`);
+    fromIp.fail(c.ip); const u = db.get('SELECT id, email, name FROM users WHERE email = ?', email);
+    if (!u) return forgotPage(c, email, html`ไม่พบบัญชีที่ใช้อีเมลนี้${wiped(c)} <a href="/register">สมัครสมาชิก</a>`, 404);
+    if (daily.blocked('all')) return forgotPage(c, email, `วันนี้ร้านส่งอีเมลครบจำนวนแล้ว ลองใหม่พรุ่งนี้ หรือติดต่อร้านที่ ${c.cfg.phone}`, 429);
+    asked.fail(email); daily.fail('all');
+    try { await c.mail({ to: u.email, name: u.name, link: `${c.base}/reset/${makeReset(db, u.id)}` }); } catch (e) { console.error('ส่งอีเมลตั้งรหัสใหม่ไม่สำเร็จ:', e.message); return forgotPage(c, email, 'ส่งอีเมลไม่สำเร็จ ลองใหม่อีกครั้งในอีกสักครู่', 502); }
+    plain(c, 'ดูอีเมลของคุณ', html`${back('/login', 'เข้าสู่ระบบ')}<h1 class="page-head">ดูอีเมลของคุณ</h1><p>ส่งลิงก์ตั้งรหัสใหม่ไปที่ <b>${email}</b> แล้ว ใช้ได้ภายใน ${RESET_MIN} นาที</p><p class="muted">ไม่เจออีเมลใน 5 นาที ลองดูในกล่องสแปม</p>`);
   });
   const resetPage = (c, u, e = {}, status = 200) => plain(c, 'ตั้งรหัสผ่านใหม่', html`<h1 class="page-head">ตั้งรหัสผ่านใหม่</h1><p>ของบัญชี <b>${u.email}</b></p><form class="form" method="post" action="/reset/${c.params.token}" data-newpass="${RULES}">${csrf(c)}<input type="hidden" name="username" value="${u.email}" autocomplete="username">${newPass('รหัสผ่านใหม่', e)}<button class="btn btn--primary" type="submit">บันทึกรหัสใหม่</button></form>`, status);
   const deadLink = (c) => plain(c, 'ลิงก์ใช้ไม่ได้แล้ว', html`<h1 class="page-head">ลิงก์นี้ใช้ไม่ได้แล้ว</h1><p>ลิงก์ใช้ได้ครั้งเดียวและภายใน ${RESET_MIN} นาที ขอลิงก์ใหม่ได้เลย</p><p><a class="btn btn--primary" href="/forgot">ขอลิงก์ใหม่</a></p>`, 410);
