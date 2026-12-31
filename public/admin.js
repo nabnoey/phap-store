@@ -26,11 +26,11 @@ document.addEventListener('click', (e) => {
 
 // เลือกหลายแถวแล้วทำทีเดียว
 $$('[data-bulk]').forEach((f) => {
-  const picks = $$('[data-pick]', f), all = $('[data-all]', f), bar = $('.bulk', f), many = $('[data-many]', f), count = $('[data-count]', f), idle = count.textContent;
+  const picks = $$('[data-pick]', f), all = $('[data-all]', f), bar = $('.bulk', f), many = $$('[data-many]', f), count = $('[data-count]', f), idle = count?.textContent;
   const sync = () => {
     const n = picks.filter((p) => p.checked).length;
-    count.textContent = n ? `เลือกไว้ ${nf.format(n)} รายการ` : idle; if (bar) bar.hidden = n === 0;
-    if (many) { $('summary', many).dataset.n = n || ''; $$('button', many).forEach((b) => { b.disabled = !n; }); }
+    if (count) count.textContent = n ? `เลือกไว้ ${nf.format(n)} รายการ` : idle; if (bar) bar.hidden = n === 0;
+    many.forEach((p) => { p.hidden = n < 2 || !$('[data-pick]', p.closest('tr')).checked; p.textContent = `ทำกับที่เลือกไว้ ${nf.format(n)} ออเดอร์`; });
     if (all) { all.checked = n > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length; }
   };
   let last = -1;

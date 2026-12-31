@@ -50,7 +50,7 @@ const I = {
   minus: '<path d="M5 12h14"/>',
   cash: '<rect x="3.5" y="6.5" width="17" height="11" rx="1.8"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
   tag: '<path d="M12.5 4.5H19a.5.5 0 0 1 .5.5v6.5L11 20l-7-7 8.5-8.5z"/><circle cx="15.8" cy="8.2" r="1.1"/>',
-  more: '<circle cx="12" cy="5.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18.5" r="1"/>',
+  more: '<circle cx="5.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18.5" cy="12" r="1"/>',
   filter: '<path d="M4 6.5h16M7 12h10M10 17.5h4"/>',
 };
 export const icon = (name) => raw(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[name]}</svg>`);
