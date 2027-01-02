@@ -236,16 +236,17 @@ $$('[data-newpass]').forEach((f) => {
   f.addEventListener('input', sync); f.addEventListener('focusout', (e) => { if (e.target === a && a.value) left = true; sync(); }); f.addEventListener('invalid', () => { left = true; sync(); }, true); addEventListener('pageshow', sync); sync();
 });
 
-// ---- แบนเนอร์เลื่อน: จังหวะมาจากแถบเวลาในจุด หยุดเมื่อชี้ โฟกัส กดหยุด หรือเลื่อนพ้นจอ ----
+// ---- แบนเนอร์เลื่อน: เลื่อนเองทุก 6 วินาที ชี้ค้าง โฟกัส หรือเลื่อนพ้นจอแล้วหยุด กดหรือปัดเองแล้วรอให้ดูนานขึ้น ----
 $$('[data-slides]').forEach((box) => {
-  const track = $('.slides__track', box), slides = [...track.children], dots = $$('[data-slide-to]', box), still = matchMedia('(prefers-reduced-motion: reduce)'); let at = 0, glide;
-  const mark = (i) => { if (i === at) return; at = i; dots.forEach((d, n) => (n === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current'))); slides.forEach((s, n) => { s.classList.toggle('is-on', n === i); s.inert = n !== i; }); };
-  const go = (to) => { const i = (to + slides.length) % slides.length; if (i === at) return; clearTimeout(glide); if (!still.matches) box.classList.add('is-gliding'); mark(i); track.scrollTo({ left: i * track.clientWidth, behavior: still.matches ? 'instant' : 'smooth' }); glide = setTimeout(() => { glide = null; box.classList.remove('is-gliding'); }, 950); };
+  const track = $('.slides__track', box), slides = [...track.children], still = matchMedia('(prefers-reduced-motion: reduce)'); let at = 0, glide, busy, timer, away = false;
+  const wait = (ms = 6000) => { clearTimeout(timer); if (!still.matches) timer = setTimeout(() => { if (away || document.hidden || box.matches(':hover, :focus-within')) wait(2500); else go(at + 1); }, ms); };
+  const mark = (i) => { if (i === at) return; at = i; slides.forEach((s, n) => { s.classList.toggle('is-on', n === i); s.inert = n !== i; }); };
+  // เครื่องช้าเลื่อนนานกว่าปกติ รอจนหยุดจริงก่อนค่อยดูว่าอยู่แผ่นไหน
+  const rest = () => { clearTimeout(busy); busy = null; const i = Math.round(track.scrollLeft / track.clientWidth); if (i !== at) { mark(i); wait(12000); } };
+  const go = (to, ms) => { const i = (to + slides.length) % slides.length; clearTimeout(glide); clearTimeout(busy); if (!still.matches) box.classList.add('is-gliding'); mark(i); track.scrollTo({ left: i * track.clientWidth, behavior: still.matches ? 'instant' : 'smooth' }); glide = setTimeout(() => box.classList.remove('is-gliding'), 950); busy = setTimeout(rest, 3000); wait(ms); };
   slides.forEach((s, n) => { s.inert = n > 0; });
-  dots.forEach((d) => d.addEventListener('click', () => go(Number(d.dataset.slideTo)))); $$('[data-slide-by]', box).forEach((b) => b.addEventListener('click', () => go(at + Number(b.dataset.slideBy))));
-  box.addEventListener('animationend', (e) => { if (e.animationName === 'slide-wait' && !still.matches) go(at + 1); });
-  track.addEventListener('scroll', () => { if (!glide) mark(Math.round(track.scrollLeft / track.clientWidth)); }, { passive: true });
-  $('[data-slide-stop]', box).addEventListener('click', (e) => { const b = e.currentTarget, on = box.classList.toggle('is-stopped'); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'เลื่อนเองต่อ' : 'หยุดเลื่อนเอง'); });
-  new IntersectionObserver(([x]) => box.classList.toggle('is-away', !x.isIntersecting), { threshold: 0.4 }).observe(box);
-  addEventListener('resize', () => track.scrollTo({ left: at * track.clientWidth, behavior: 'instant' }));
+  $$('[data-slide-by]', box).forEach((b) => b.addEventListener('click', () => go(at + Number(b.dataset.slideBy), 12000)));
+  track.addEventListener('scroll', () => { if (!busy) rest(); }, { passive: true }); track.addEventListener('scrollend', rest);
+  new IntersectionObserver(([x]) => { away = !x.isIntersecting; }, { threshold: 0.4 }).observe(box);
+  addEventListener('resize', () => track.scrollTo({ left: at * track.clientWidth, behavior: 'instant' })); wait();
 });

@@ -21,8 +21,6 @@ const I = {
   print: '<path d="M7 9V4h10v5M7 17H4v-7.5h16V17h-3"/><path d="M7 14h10v6H7z"/>',
   download: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  pause: '<path d="M9 6v12M15 6v12"/>',
-  play: '<path d="M8.5 5.5l10 6.5-10 6.5z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   truck: '<path d="M3 6.5h11V16H3zM14 10h4l3 3v3h-7"/><circle cx="7.5" cy="17.5" r="1.9"/><circle cx="17" cy="17.5" r="1.9"/>',
