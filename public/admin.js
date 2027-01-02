@@ -36,6 +36,7 @@ $$('[data-bulk]').forEach((f) => {
   let last = -1;
   f.addEventListener('click', (e) => { const i = picks.indexOf(e.target); if (i < 0) return; if (e.shiftKey && last >= 0) picks.slice(Math.min(i, last), Math.max(i, last) + 1).forEach((p) => { p.checked = e.target.checked; }); last = i; sync(); });
   all?.addEventListener('change', () => { picks.forEach((p) => { p.checked = all.checked; }); sync(); });
+  try { const kept = JSON.parse(sessionStorage.getItem('ticks') || '[]'); sessionStorage.removeItem('ticks'); picks.forEach((p) => { if (kept.includes(p.value)) p.checked = true; }); } catch { /* จำไม่ได้ก็ติ๊กใหม่ */ }
   f.addEventListener('change', sync); addEventListener('pageshow', sync); sync();
   // Enter ในช่องกรอกให้ทำปุ่มที่อยู่ข้างกัน ไม่ใช่ปุ่มแรกของแถบ ส่วน Enter บนช่องเลือกไม่ต้องทำอะไร
   f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.closest('.inline')?.querySelector('[type=submit]')?.click(); } });
@@ -197,3 +198,9 @@ $$('[data-ship]').forEach((f) => {
 });
 // เมนูยาวกว่าจอ เปิดหน้าใหม่แล้วยังเห็นว่าอยู่ตรงไหน
 $('.side [aria-current]')?.scrollIntoView({ block: 'nearest' });
+
+if ($('[data-places]')) import('/assets/places.js').then((m) => $$('[data-places]').forEach((x) => m.default(x)));
+// พิมพ์เปิดในแท็บใหม่ กลับมาแล้วสถานะการพิมพ์ต้องเป็นปัจจุบัน และแถวที่ติ๊กไว้ยังติ๊กอยู่
+{ let sent = false; const again = () => { if (!sent) return; try { sessionStorage.setItem('ticks', JSON.stringify($$('[data-pick]:checked').map((x) => x.value))); } catch { /* ติ๊กใหม่ได้ */ } location.reload(); }; document.addEventListener('submit', (e) => { if (e.submitter?.formTarget === '_blank') sent = true; }); addEventListener('focus', again); document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); }); }
+// เปลี่ยนขนส่งหรือเลขหลังพิมพ์แล้ว ใบเดิมใช้ไม่ได้ ปุ่มพิมพ์กลับมา
+$$('form[data-mocks]').forEach((f) => { const list = $('[data-prints]', f), key = () => `${f.elements.carrier.value}|${f.elements.tracking.value.trim().toUpperCase()}`, was = key(); if (list) for (const t of ['change', 'input']) f.addEventListener(t, () => setTimeout(() => list.classList.toggle('is-stale', key() !== was))); });

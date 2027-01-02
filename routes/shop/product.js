@@ -16,7 +16,7 @@ import { sizeButton, sizeSheet } from '../../views/sizes.js';
 
 const variantsOf = (db, id) => db.all('SELECT * FROM variants WHERE product_id = ? AND active = 1 ORDER BY id', id);
 // ask = หน้าต่างที่ถามเมื่อลดจากชิ้นสุดท้าย ใช้ในตะกร้า
-export const stepper = (name, value, max, label, id, ask = '') => html`<div class="step" data-step ${ask ? html`data-ask="${ask}"` : ''}><button type="button" class="with-js" data-by="-1" aria-label="ลดจำนวน">${icon('minus')}</button><input id="${id}" name="${name}" type="number" min="1" max="${max}" value="${value}" inputmode="numeric" aria-label="${label}"><button type="button" class="with-js" data-by="1" aria-label="เพิ่มจำนวน">${icon('plus')}</button></div>`;
+export const stepper = (name, value, max, label, id, ask = '') => html`<div class="step" data-step ${ask ? html`data-ask="${ask}"` : ''}><button type="button" class="with-js" data-by="-1" aria-label="ลดจำนวน">${icon('minus')}</button><input id="${id}" name="${name}" type="number" min="1" max="${max}" value="${value}" inputmode="numeric" data-digits aria-label="${label}"><button type="button" class="with-js" data-by="1" aria-label="เพิ่มจำนวน">${icon('plus')}</button></div>`;
 // ใช้ทั้งในหน้าสินค้าและหน้าต่างเลือกไซซ์จากการ์ด
 export function buyForm(c, p, variants, { quick = false } = {}) {
   const colors = [...new Map(variants.map((v) => [v.color, v])).values()], sizes = [...new Set(variants.map((v) => v.size))], asked = variants.find((v) => v.size === c.query.get('size') && v.color === c.query.get('color')), first = asked || variants.find((v) => v.stock > 0) || variants[0], qty = asked ? Math.min(MAX_QTY, Math.max(1, Number.parseInt(c.query.get('qty'), 10) || 1)) : 1, k = quick ? 'q' : 'b', chart = sizes.some((s) => !s.startsWith('ฟรี'));

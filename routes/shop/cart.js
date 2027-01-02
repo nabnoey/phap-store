@@ -2,7 +2,7 @@
 import { html, raw, baht, num } from '../../lib/html.js';
 import { safePath } from '../../lib/http.js';
 import { COLS } from '../../lib/catalog.js';
-import { addToCart, setAside, setQty, pickItem, getCart, cartCount, ShopError, MAX_QTY } from '../../lib/store.js';
+import { addToCart, useCode, dropCode, setAside, setQty, pickItem, getCart, cartCount, ShopError, MAX_QTY } from '../../lib/store.js';
 import { askLogin } from '../../lib/auth.js';
 import { whyNot } from '../../lib/wallet.js';
 import { back, confirmSheet, csrf, card, photo, price, img, sizeName } from '../../views/layout.js';
@@ -11,7 +11,7 @@ import { icon } from '../../views/icons.js';
 import { stepper } from './product.js';
 
 export const freeBar = (c, k) => (!c.cfg.free_from || !k.buy.length ? '' : html`<div class="tofree ${k.toFree ? '' : 'is-free'}">${icon('truck')}<p>${k.toFree ? html`ซื้ออีก <b>${baht(k.toFree)}</b> ได้ส่งฟรี` : k.shipping ? 'ยอดนี้ยังไม่ถึงส่งฟรี' : html`<b>ได้ส่งฟรีแล้ว</b>`}</p>${k.toFree ? html`<progress max="${c.cfg.free_from}" value="${c.cfg.free_from - k.toFree}" aria-label="ยอดสะสมไปถึงส่งฟรี"></progress>` : ''}</div>`);
-export const summary = (k) => html`<h2 class="sum__head">สรุปยอด</h2><dl class="sum__rows"><div><dt>สินค้า ${num(k.count)} ชิ้น</dt><dd>${baht(k.subtotal)}</dd></div>${k.discount ? html`<div class="is-cut"><dt>ส่วนลด ${k.code}</dt><dd>-${baht(k.discount)}</dd></div>` : ''}<div><dt>ค่าส่ง</dt><dd data-ship>${k.shipping || !k.buy.length ? baht(k.shipping) : 'ฟรี'}</dd></div><div class="sum__total"><dt>รวม</dt><dd data-total>${baht(k.total)}</dd></div></dl>${k.saved ? html`<p class="sum__saved">ประหยัดไป ${baht(k.saved)}</p>` : ''}`;
+export const summary = (k) => html`<h2 class="sum__head">สรุปยอด</h2><dl class="sum__rows"><div><dt>สินค้า ${num(k.count)} ชิ้น</dt><dd>${baht(k.subtotal)}</dd></div>${k.discount ? html`<div class="is-cut"><dt>ส่วนลด ${k.code}</dt><dd>-${baht(k.discount)}</dd></div>` : ''}<div><dt>ค่าส่ง${k.freeship ? html` <span class="muted">ใช้โค้ด ${k.freeship.code}</span>` : ''}</dt><dd data-ship>${k.shipping || !k.buy.length ? baht(k.shipping) : 'ฟรี'}</dd></div><div class="sum__total"><dt>รวม</dt><dd data-total>${baht(k.total)}</dd></div></dl>${k.saved ? html`<p class="sum__saved">ประหยัดไป ${baht(k.saved)}</p>` : ''}`;
 export const asideNote = (n) => (n ? `ของที่ค้างชำระ ${num(n)} รายการไม่ถูกรวมด้วย ถ้าจะจ่ายพร้อมกันให้ติ๊กในตะกร้า` : '');
 
 export default function (r, db) {
@@ -31,9 +31,9 @@ export default function (r, db) {
   });
   r.post('/cart/pick', (c) => { const all = c.f('variant') === 'all'; pickItem(db, c.session.cart_id, c.f('on') === '1', all ? null : Number(c.f('variant')) || 0); c.redirect('/cart'); });
   r.post('/cart/coupon', (c) => {
-    const json = (c.req.headers.accept || '').includes('application/json'), say = (status, o) => c.send(status, JSON.stringify(o), 'application/json; charset=utf-8'), back = safePath(c.f('back'), '/cart'), code = c.f('code', 40).toUpperCase(); if (!c.user) return askLogin(c, back, json, 'เข้าสู่ระบบก่อนใช้โค้ด');
+    const json = (c.req.headers.accept || '').includes('application/json'), say = (status, o) => c.send(status, JSON.stringify(o), 'application/json; charset=utf-8'), back = safePath(c.f('back'), '/cart'), code = c.f('code', 40).toUpperCase(), drop = c.f('drop', 10); if (!c.user) return askLogin(c, back, json, 'เข้าสู่ระบบก่อนใช้โค้ด');
     const no = code && whyNot(db, c.user.id, code, getCart(db, c.session.cart_id).subtotal); if (no) { if (json) return say(422, { error: no }); throw new ShopError(no); }
-    db.run('UPDATE carts SET coupon = ? WHERE id = ?', code || null, c.session.cart_id); return json ? say(200, { ok: true }) : c.redirect(back);
+    if (code) useCode(db, c.session.cart_id, code); else dropCode(db, c.session.cart_id, drop); return json ? say(200, { ok: true }) : c.redirect(back);
   });
 
   r.get('/cart', (c) => {
@@ -45,10 +45,10 @@ export default function (r, db) {
     if (!k.lines.length) return c.render({ title: 'ตะกร้า' }, html`<div class="container page"><div class="empty empty--mid"><span class="empty__pic">${icon('orders')}</span><h1 class="page-head">ตะกร้ายังว่าง</h1><p>หยิบตัวที่ชอบใส่ไว้ แล้วกลับมาสั่งซื้อที่นี่</p><a class="btn btn--primary" href="/shop">ดูสินค้าทั้งหมด</a></div>${extra}</div>`);
     const all = k.lines.every((l) => l.picked), act = (l, body, cls = '') => html`<form class="${cls}" method="post" action="/cart/update">${csrf(c)}<input type="hidden" name="variant" value="${l.variant_id}">${body}</form>`;
     const tick = (id, on, label) => html`<form class="tick" method="post" action="/cart/pick" data-tick>${csrf(c)}<input type="hidden" name="variant" value="${id}"><input type="hidden" name="on" value="${on ? 0 : 1}"><button type="submit" role="checkbox" aria-checked="${on ? 'true' : 'false'}" aria-label="${label}">${icon('check')}</button></form>`;
-    c.render({ title: 'ตะกร้า' }, html`<div class="container page">${back('/shop', 'เลือกซื้อสินค้าต่อ')}<h1 class="page-head">ตะกร้า <span class="muted">${num(k.lines.length)} รายการ</span></h1><div class="two"><div class="stack">${freeBar(c, k)}${couponPick(c, k, '/cart')}
+    c.render({ title: 'ตะกร้า' }, html`<div class="container page">${back('/shop', 'เลือกซื้อสินค้าต่อ')}<h1 class="page-head">ตะกร้า <span class="muted">${num(k.lines.length)} รายการ</span></h1><div class="two"><div class="stack"><div data-re="free">${freeBar(c, k)}</div>${couponPick(c, k, '/cart')}
 <div class="box"><div class="lines__all">${tick('all', all, 'เลือกทุกชิ้น')}<span>เลือกทั้งหมด</span><span class="muted">เลือกอยู่ ${num(k.buy.length)} จาก ${num(k.lines.length)}</span></div><ul class="lines">${k.lines.map((l) => html`<li class="${l.picked ? '' : 'is-off'}">${tick(l.variant_id, l.picked, `เลือก ${l.name}`)}<a class="lines__pic" href="/p/${l.slug}" tabindex="-1" aria-hidden="true">${photo(l, { sizes: '112px', cls: 'photo--line', alt: '' })}</a><div class="lines__what"><h2 class="lines__name"><a href="/p/${l.slug}">${l.name}</a></h2><p class="lines__kind">${l.color}, ${sizeName(l.size)}</p>${l.held && !l.picked ? html`<p class="lines__held">ค้างชำระจากครั้งก่อน ติ๊กเพื่อจ่ายพร้อมกัน</p>` : ''}${l.problem ? html`<p class="field__error">${l.problem}${l.stock === 0 ? ' ติ๊กออกแล้วสั่งชิ้นอื่นได้' : ''}</p>` : l.stock <= 5 ? html`<p class="lines__low">เหลือ ${num(l.stock)} ชิ้นสุดท้าย</p>` : ''}<p class="lines__price">${price(l)}</p></div>
 <div class="lines__do">${l.stock ? act(l, html`${stepper('qty', l.qty, Math.max(l.qty, Math.min(MAX_QTY, l.stock)), `จำนวน ${l.name}`, `n${l.variant_id}`, `del${l.variant_id}`)}<button class="btn btn--small no-js" type="submit">ปรับ</button>`, 'lines__qty') : ''}<button type="button" class="bin" popovertarget="del${l.variant_id}" data-dialog="del${l.variant_id}" aria-label="ลบ ${l.name}">${icon('trash')}</button>${confirmSheet(`del${l.variant_id}`, 'ยืนยันลบสินค้าชิ้นนี้ไหม', `${l.name} ${l.color}, ${sizeName(l.size)}${l.qty > 1 ? ` ทั้ง ${num(l.qty)} ชิ้น` : ''}`, 'ไม่ลบ', act(l, html`<input type="hidden" name="do" value="del"><button class="btn btn--alert" type="submit">ลบสินค้า</button>`))}</div></li>`)}</ul></div></div>
-<aside class="sum box">${summary(k)}<a class="btn btn--primary btn--big btn--wide sum__go" href="/checkout" ${k.blocked || !c.cfg.open ? raw('aria-disabled="true"') : ''}>ไปชำระเงิน</a>${c.cfg.open ? '' : html`<p class="alert">${c.cfg.closed_note}</p>`}</aside></div>
-<div class="buybar buybar--sum"><p><span class="muted">รวม ${num(k.count)} ชิ้น</span><b>${baht(k.total)}</b></p><a class="btn btn--primary buybar__go" href="/checkout" ${k.blocked || !c.cfg.open ? raw('aria-disabled="true"') : ''}>ไปชำระเงิน</a></div>${extra}</div>`);
+<aside class="sum box"><div data-re="sum">${summary(k)}</div><a class="btn btn--primary btn--big btn--wide sum__go" href="/checkout" ${k.blocked || !c.cfg.open ? raw('aria-disabled="true"') : ''}>ไปชำระเงิน</a>${c.cfg.open ? '' : html`<p class="alert">${c.cfg.closed_note}</p>`}</aside></div>
+<div class="buybar buybar--sum"><p><span class="muted">รวม ${num(k.count)} ชิ้น</span><b data-total>${baht(k.total)}</b></p><a class="btn btn--primary buybar__go" href="/checkout" ${k.blocked || !c.cfg.open ? raw('aria-disabled="true"') : ''}>ไปชำระเงิน</a></div>${extra}</div>`);
   });
 }

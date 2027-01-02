@@ -37,7 +37,7 @@ test('ตะกร้า: บวกจำนวน จำกัดตามส�
 });
 
 test('ค่าส่งและคูปอง: ขั้นต่ำ ส่งฟรี เปอร์เซ็นต์ และส่วนลดไม่เกินยอด', () => {
-  const id = s.session.cart_id, use = (c) => db.run('UPDATE carts SET coupon = ? WHERE id = ?', c, id), sum = () => (({ discount, shipping, total }) => ({ discount, shipping, total }))(S.getCart(db, id));
+  const id = s.session.cart_id, use = (c) => { S.dropCode(db, id, 'ship'); S.dropCode(db, id, 'discount'); if (c) S.useCode(db, id, c); }, sum = () => (({ discount, shipping, total }) => ({ discount, shipping, total }))(S.getCart(db, id));
   add(1); assert.equal(S.getCart(db, id).total, 545);
   use('TEN'); assert.match(S.getCart(db, id).couponError, /ซื้อครบ/);
   use('ship'); assert.equal(S.getCart(db, id).total, 500); assert.equal(S.getCart(db, id, 'express').shipping, 90);

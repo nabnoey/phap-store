@@ -1,4 +1,6 @@
 import { html, raw, baht, date, num } from '../lib/html.js';
+import { placeFields } from '../views/places.js';
+import { fullLine } from '../lib/places.js';
 import { COLS } from '../lib/catalog.js';
 import { safePath } from '../lib/http.js';
 import { landing, roleOf } from '../lib/staff.js';
@@ -112,13 +114,13 @@ export default function (r, db) {
 
   const addrPage = (c, v = {}, e = {}) => {
     const as = db.all('SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id', c.user.id), f = (n, l, a = '') => field(n, l, { value: v[n], error: e[n], attrs: a });
-    shell(c, 'ที่อยู่จัดส่ง', html`${as.length ? html`<ul class="addrs">${as.map((a) => html`<li class="box"><address><b>${a.name}</b>${a.is_default ? ' (ที่อยู่หลัก)' : ''}<br>${a.line}<br>${a.district} ${a.province} ${a.postcode}<br>${a.phone}</address><form method="post" action="/account/addresses/${a.id}">${csrf(c)}${a.is_default ? '' : html`<button class="link" name="do" value="default" type="submit">ใช้เป็นที่อยู่หลัก</button>`}<button class="link" name="do" value="delete" type="submit">ลบ</button></form></li>`)}</ul>` : html`<p>ยังไม่มีที่อยู่ เพิ่มไว้แล้วหน้าชำระเงินจะกรอกให้เอง</p>`}<form class="form box" method="post" action="/account/addresses">${csrf(c)}<h2 class="sub-head">เพิ่มที่อยู่</h2><div class="pair">${f('name', 'ชื่อผู้รับ', 'autocomplete="name"')}${f('phone', 'เบอร์โทร', 'autocomplete="tel" inputmode="tel"')}</div>${f('line', 'บ้านเลขที่ ถนน แขวงหรือตำบล', 'autocomplete="street-address"')}<div class="pair pair--3">${f('district', 'เขตหรืออำเภอ')}${f('province', 'จังหวัด')}${f('postcode', 'รหัสไปรษณีย์', 'inputmode="numeric" maxlength="5"')}</div><button class="btn btn--primary" type="submit">บันทึกที่อยู่</button></form>`);
+    shell(c, 'ที่อยู่จัดส่ง', html`${as.length ? html`<ul class="addrs">${as.map((a) => html`<li class="box"><address><b>${a.name}</b>${a.is_default ? ' (ที่อยู่หลัก)' : ''}<br>${fullLine(a)}<br>${a.district} ${a.province} ${a.postcode}<br>${a.phone}</address><form method="post" action="/account/addresses/${a.id}">${csrf(c)}${a.is_default ? '' : html`<button class="link" name="do" value="default" type="submit">ใช้เป็นที่อยู่หลัก</button>`}<button class="link" name="do" value="delete" type="submit">ลบ</button></form></li>`)}</ul>` : html`<p>ยังไม่มีที่อยู่ เพิ่มไว้แล้วหน้าชำระเงินจะกรอกให้เอง</p>`}<form class="form box" method="post" action="/account/addresses">${csrf(c)}<h2 class="sub-head">เพิ่มที่อยู่</h2><div class="pair">${f('name', 'ชื่อผู้รับ', 'autocomplete="name"')}${f('phone', 'เบอร์โทร', 'autocomplete="tel" inputmode="tel"')}</div>${placeFields(v, e)}<button class="btn btn--primary" type="submit">บันทึกที่อยู่</button></form>`);
   };
   r.get('/account/addresses', needUser, (c) => addrPage(c));
   r.post('/account/addresses', needUser, (c) => {
-    const v = Object.fromEntries(['name', 'phone', 'line', 'district', 'province', 'postcode'].map((k) => [k, c.f(k)])), e = validateAddress(v);
+    const v = Object.fromEntries(['name', 'phone', 'line', 'district', 'sub', 'province', 'postcode'].map((k) => [k, c.f(k)])), e = validateAddress(v);
     if (Object.keys(e).length) return addrPage(c, v, e);
-    db.run('INSERT INTO addresses (user_id,name,phone,line,district,province,postcode,is_default) VALUES (?,?,?,?,?,?,?,(SELECT COUNT(*) = 0 FROM addresses WHERE user_id = ?))', c.user.id, v.name, v.phone, v.line, v.district, v.province, v.postcode, c.user.id);
+    db.run('INSERT INTO addresses (user_id,name,phone,line,district,sub,province,postcode,is_default) VALUES (?,?,?,?,?,?,?,?,(SELECT COUNT(*) = 0 FROM addresses WHERE user_id = ?))', c.user.id, v.name, v.phone, v.line, v.district, v.sub, v.province, v.postcode, c.user.id);
     c.redirect('/account/addresses');
   });
   r.post('/account/addresses/:id', needUser, (c) => {

@@ -35,7 +35,7 @@ test('รับเข้า ตัดออก กรอง ประวัต�
   for (const [mode, q] of [['receive', {}], ['constructor', { [v.id]: 1 }], ['order', { [v.id]: 1 }], ['receive', { 987654: 1 }]]) assert.equal((await send(a, mode, q)).status, 422, mode); assert.equal(stock(v.id), v.stock);
   const now = async (qs) => [...(await a.get(`/admin/stock?${qs}`)).text.matchAll(/data-now="(\d+)"/g)].map((m) => Number(m[1])), of = (t) => count(`variants v JOIN products p ON p.id = v.product_id WHERE ${t}`);
   assert.deepEqual((await now(`q=${v.sku}`)), [v.stock]); assert.equal((await now('q=%25')).length, 0); assert.deepEqual([...new Set(await now('status=out'))], [0]); assert.equal((await now('status=out')).length, of('v.stock = 0')); assert.ok((await now('status=low')).every((n) => n > 0 && n <= 3)); assert.equal((await now('status=low')).length, of('v.stock BETWEEN 1 AND 3'));
-  const h = (await a.get(`/admin/stock/history?v=${v.id}`)).text; for (const re of [/ใบส่งของ &lt;7&gt;/, /\+1,000/, /−1,000/, /คนแพ็กทดลอง/]) assert.match(h, re);
+  const h = (await a.get(`/admin/stock/history?v=${v.id}`)).text; for (const re of [/ใบส่งของ &lt;7&gt;/, /เข้า 1,000 ชิ้น/, /ออก 1,000 ชิ้น/, /คนแพ็กทดลอง/]) assert.match(h, re);
   assert.equal((await a.get('/admin/stock/history?v=987654')).status, 404); assert.equal((await a.get('/admin/stock/history?reason=loss&q=%25')).status, 200);
   const cust = await as('customer'); await cust.get('/account'); assert.equal((await send(cust, 'receive', { [v.id]: 9 })).status, 403); assert.equal(stock(v.id), v.stock);
 });

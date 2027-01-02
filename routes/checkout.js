@@ -1,8 +1,10 @@
 import { html, raw, baht, num, date, datetime } from '../lib/html.js';
+import { placeFields } from '../views/places.js';
+import { fullLine } from '../lib/places.js';
 import { HttpError } from '../lib/http.js';
 import { back, confirmSheet, csrf, from, field, photo, sizeName } from '../views/layout.js';
 import { askLogin, limiter } from '../lib/auth.js';
-import { getCart, holdPicked, listOf, placeOrder, moveOrder, validateAddress, chargeTestCard, sniffImage, shipping, openMethods, payUntil, canAskReturn, closesAt, returnUntil, returnable, askReturn, ShopError, SHIP, METHODS, EVENTS, PAYMENT, REASONS, RETURN_STATUS } from '../lib/store.js';
+import { getCart, holdPicked, listOf, placeOrder, moveOrder, validateAddress, NEED_ADDRESS, chargeTestCard, sniffImage, shipping, openMethods, payUntil, canAskReturn, closesAt, returnUntil, returnable, askReturn, ShopError, SHIP, METHODS, EVENTS, PAYMENT, REASONS, RETURN_STATUS } from '../lib/store.js';
 import { summary, freeBar } from './shop/cart.js';
 import { couponPick } from '../views/coupons.js';
 import { icon } from '../views/icons.js';
@@ -20,7 +22,7 @@ const mayCancel = (o) => ['pending', 'processing'].includes(o.status);
 export const gotIt = (c, o) => { const id = `got-${o.number}`, days = c.cfg.return_days; return html`<button type="button" class="btn btn--primary" popovertarget="${id}" data-dialog="${id}">ได้รับสินค้าแล้ว</button>${confirmSheet(id, 'ได้รับสินค้าครบแล้วใช่ไหม', `${o.method === 'cod' ? `ยืนยันว่าจ่ายเงินปลายทาง ${baht(o.total)} แล้วและของครบ` : 'ตรวจว่าของครบก่อนกดยืนยัน'} ${days ? `หลังจากนี้ขอคืนได้ภายใน ${num(days)} วัน` : 'ยืนยันแล้วเปลี่ยนกลับไม่ได้'}`, 'ยังไม่ได้รับ', html`<form method="post" action="/order/${o.number}/received">${csrf(c)}<button class="btn btn--primary" type="submit">ยืนยันรับสินค้า</button></form>`)}`; };
 export const timeline = (events) => html`<ol class="timeline">${events.map((e) => html`<li><b>${EVENTS[e.status] || e.status}</b>${e.note ? html`<span>${e.note}</span>` : ''}<time class="muted">${datetime(e.at)}</time></li>`)}</ol>`;
 export const orderLines = (items) => html`<ul class="lines lines--order">${items.map((i) => html`<li>${photo({ image: i.image, name: i.name }, { sizes: '96px', cls: 'photo--line', alt: '' })}<div class="lines__what"><p class="lines__name">${i.product_slug ? html`<a href="/p/${i.product_slug}">${i.name}</a>` : i.name}</p><p class="muted">${i.color}, ${sizeName(i.size)}, ${num(i.qty)} ชิ้น</p></div><p class="lines__total num">${baht(i.price * i.qty)}</p></li>`)}</ul>`;
-export const totals = (o) => html`<dl class="sum__rows"><div><dt>สินค้า</dt><dd>${baht(o.subtotal)}</dd></div>${o.discount ? html`<div><dt>ส่วนลด ${o.coupon}</dt><dd>-${baht(o.discount)}</dd></div>` : ''}<div><dt>${SHIP[o.ship_method]}</dt><dd>${o.shipping ? baht(o.shipping) : 'ฟรี'}</dd></div><div class="sum__total"><dt>รวม</dt><dd>${baht(o.total)}</dd></div>${o.refunded ? html`<div><dt>คืนเงินแล้ว</dt><dd>-${baht(o.refunded)}</dd></div>` : ''}</dl>`;
+export const totals = (o) => html`<dl class="sum__rows"><div><dt>สินค้า</dt><dd>${baht(o.subtotal)}</dd></div>${o.discount ? html`<div><dt>ส่วนลด ${o.coupon}</dt><dd>-${baht(o.discount)}</dd></div>` : ''}<div><dt>${SHIP[o.ship_method]}${o.ship_code ? ` ใช้โค้ด ${o.ship_code}` : ''}</dt><dd>${o.shipping ? baht(o.shipping) : 'ฟรี'}</dd></div><div class="sum__total"><dt>รวม</dt><dd>${baht(o.total)}</dd></div>${o.refunded ? html`<div><dt>คืนเงินแล้ว</dt><dd>-${baht(o.refunded)}</dd></div>` : ''}</dl>`;
 
 export default function (r, db) {
   const tracks = limiter(10, 10 * 6e4);
@@ -32,32 +34,32 @@ export default function (r, db) {
     const t = Object.fromEntries(Object.keys(SHIP).map((s) => { const x = getCart(db, c.session.cart_id, s); return [s, [x.shipping ? baht(x.shipping) : 'ฟรี', baht(x.total), x.total]]; }));
     const f = (n, l, o = {}) => field(n, l, { value: v[n], error: errors[n], ...o });
     c.render({ title: 'ชำระเงิน' }, html`<div class="container page">${back('/cart', 'กลับไปตะกร้า')}<h1 class="page-head">ชำระเงิน</h1>
-${errors._ ? html`<p class="alert" role="alert">${errors._}</p>` : ''}<div class="two"><form class="form checkout" id="checkout" method="post" action="/checkout" data-checkout data-totals="${JSON.stringify(t)}">${csrf(c)}<input type="hidden" name="items" value="${listOf(k.buy)}">${Object.entries(t).map(([s, x]) => html`<input type="hidden" name="expect_${s}" value="${x[2]}">`)}
-<fieldset class="group box"><legend>ผู้รับและที่อยู่</legend>${saved.length > 1 ? html`<div class="field"><label for="saved">ที่อยู่ที่บันทึกไว้</label><select id="saved" data-saved>${saved.map((a) => html`<option value="${JSON.stringify([a.name, a.phone, a.line, a.district, a.province, a.postcode])}">${a.name}, ${a.line}, ${a.province}</option>`)}</select></div>` : ''}
-${f('email', 'อีเมล', { type: 'email', attrs: 'autocomplete="email"' })}<div class="pair">${f('name', 'ชื่อผู้รับ', { attrs: 'autocomplete="name"' })}${f('phone', 'เบอร์โทร', { type: 'tel', attrs: 'autocomplete="tel" inputmode="tel"' })}</div>${f('line', 'บ้านเลขที่ ถนน แขวงหรือตำบล', { attrs: 'autocomplete="street-address"' })}<div class="pair pair--3">${f('district', 'เขตหรืออำเภอ', { attrs: 'autocomplete="address-level2"' })}${f('province', 'จังหวัด', { attrs: 'autocomplete="address-level1"' })}${f('postcode', 'รหัสไปรษณีย์', { attrs: 'autocomplete="postal-code" inputmode="numeric" maxlength="5"' })}</div>
+<p class="alert" role="alert" data-need="${NEED_ADDRESS}" ${errors._ ? '' : 'hidden'}>${errors._ || ''}</p><div class="two"><form class="form checkout" id="checkout" method="post" action="/checkout" data-checkout data-totals="${JSON.stringify(t)}">${csrf(c)}<input type="hidden" name="items" value="${listOf(k.buy)}">${Object.entries(t).map(([s, x]) => html`<input type="hidden" name="expect_${s}" value="${x[2]}">`)}
+<fieldset class="group box"><legend>ผู้รับและที่อยู่</legend>${saved.length > 1 ? html`<div class="field"><label for="saved">ที่อยู่ที่บันทึกไว้</label><select id="saved" data-saved>${saved.map((a) => html`<option value="${JSON.stringify([a.name, a.phone, a.line, a.district, a.province, a.postcode, a.sub])}">${a.name}, ${a.line}, ${a.province}</option>`)}</select></div>` : ''}
+${f('email', 'อีเมล', { type: 'email', attrs: 'autocomplete="email"' })}<div class="pair">${f('name', 'ชื่อผู้รับ', { attrs: 'autocomplete="name"' })}${f('phone', 'เบอร์โทร', { type: 'tel', attrs: 'autocomplete="tel" inputmode="tel"' })}</div>${placeFields(v, errors)}
 <label class="check"><input type="checkbox" name="save" value="1"> บันทึกที่อยู่นี้ไว้ใช้ครั้งหน้า</label></fieldset>
 <fieldset class="group box"><legend>วิธีจัดส่ง</legend><div class="choices">${Object.entries(ways).map(([id, s]) => html`<label class="choice"><input type="radio" name="ship" value="${id}" ${id === ship ? 'checked' : ''}><span><b>${s.name}</b><span class="muted">${s.eta}</span></span><span class="num">${t[id][0]}</span></label>`)}</div></fieldset>
 <fieldset class="group box"><legend>วิธีชำระเงิน</legend><div class="choices">${Object.entries(pays).map(([id, n]) => html`<label class="choice"><input type="radio" name="method" value="${id}" ${id === (Object.hasOwn(pays, v.method ?? '') ? v.method : Object.keys(pays)[0]) ? 'checked' : ''}><span><b>${n}</b><span class="muted">${HINT[id]}</span></span></label>`)}</div></fieldset>
 <div class="box">${field('note', 'หมายเหตุถึงร้าน', { value: v.note, required: false, attrs: 'maxlength="300"' })}</div></form>
-<aside class="sum box"><ul class="peek" aria-label="สินค้าที่สั่ง">${k.buy.map((l) => html`<li>${photo(l, { sizes: '72px', alt: `${l.name} ${l.color} ${sizeName(l.size)}` })}<b>x${num(l.qty)}</b></li>`)}</ul><a class="peek__edit" href="/cart">แก้รายการ</a>${freeBar(c, k)}${couponPick(c, k, '/checkout')}${summary(k)}${c.cfg.open ? '' : html`<p class="alert">${c.cfg.closed_note}</p>`}<button class="btn btn--primary btn--big btn--wide sum__go" type="submit" form="checkout" ${c.cfg.open ? '' : 'disabled'}>สั่งซื้อ</button><p class="muted">ร้านนี้เป็นเดโม ไม่มีการเก็บเงินหรือส่งของจริง</p></aside></div>
+<aside class="sum box"><ul class="peek" aria-label="สินค้าที่สั่ง">${k.buy.map((l) => html`<li>${photo(l, { sizes: '72px', alt: `${l.name} ${l.color} ${sizeName(l.size)}` })}<b>x${num(l.qty)}</b></li>`)}</ul><a class="peek__edit" href="/cart">แก้รายการ</a><div data-re="free">${freeBar(c, k)}</div>${couponPick(c, k, '/checkout')}<div data-re="sum">${summary(k)}</div>${c.cfg.open ? '' : html`<p class="alert">${c.cfg.closed_note}</p>`}<button class="btn btn--primary btn--big btn--wide sum__go" type="submit" form="checkout" ${c.cfg.open ? '' : 'disabled'}>สั่งซื้อ</button><p class="muted">ร้านนี้เป็นเดโม ไม่มีการเก็บเงินหรือส่งของจริง</p></aside></div>
 <div class="buybar buybar--sum"><p><span class="muted">รวม ${num(k.count)} ชิ้น</span><b data-total>${baht(k.total)}</b></p><button class="btn btn--primary buybar__go" type="submit" form="checkout" ${c.cfg.open ? '' : 'disabled'}>สั่งซื้อ</button></div></div>`, status);
   }
 
   const member = (c) => { if (!c.user) askLogin(c, '/checkout', false, 'เข้าสู่ระบบก่อนสั่งซื้อ'); };
   r.get('/checkout', member, (c) => {
     const a = db.get('SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id LIMIT 1', c.user.id);
-    form(c, { email: c.user.email, name: a?.name ?? c.user.name, phone: a?.phone ?? c.user.phone, line: a?.line, district: a?.district, province: a?.province, postcode: a?.postcode });
+    form(c, { email: c.user.email, name: a?.name ?? c.user.name, phone: a?.phone ?? c.user.phone, line: a?.line, district: a?.district, sub: a?.sub, province: a?.province, postcode: a?.postcode });
   });
   r.post('/checkout', member, (c) => {
-    const v = Object.fromEntries(['email', 'name', 'phone', 'line', 'district', 'province', 'postcode', 'note', 'ship', 'method'].map((k) => [k, c.f(k)]));
+    const v = Object.fromEntries(['email', 'name', 'phone', 'line', 'district', 'sub', 'province', 'postcode', 'note', 'ship', 'method'].map((k) => [k, c.f(k)]));
     const errors = validateAddress(v);
     if (!EMAIL.test(v.email)) errors.email = 'กรอกอีเมลให้ครบ เช่น name@example.com';
-    if (Object.keys(errors).length) return form(c, v, { ...errors, _: 'ยังกรอกข้อมูลไม่ครบ ดูช่องที่มีข้อความสีแดง' }, 422);
+    if (Object.keys(errors).length) return form(c, v, { ...errors, _: ['phone', 'line', 'district', 'sub', 'province', 'postcode'].some((k) => errors[k]) ? NEED_ADDRESS : 'ยังกรอกข้อมูลไม่ครบ ดูช่องที่มีข้อความสีแดง' }, 422);
     let o;
-    try { o = placeOrder(db, { cartId: c.session.cart_id, userId: c.user.id, sessionId: c.session.id, email: v.email, address: v, shipMethod: v.ship, method: v.method, note: v.note, items: c.form.has('items') ? c.f('items', 2000) : null, expect: /^\d{1,9}$/.test(c.f(`expect_${v.ship}`)) ? Number(c.f(`expect_${v.ship}`)) : null }); }
+    try { o = placeOrder(db, { cartId: c.session.cart_id, userId: c.user.id, sessionId: c.session.id, email: v.email, address: { ...v, line: fullLine(v) }, shipMethod: v.ship, method: v.method, note: v.note, items: c.form.has('items') ? c.f('items', 2000) : null, expect: /^\d{1,9}$/.test(c.f(`expect_${v.ship}`)) ? Number(c.f(`expect_${v.ship}`)) : null }); }
     catch (e) { if (e instanceof ShopError) return form(c, v, { _: e.message }, 409); throw e; }
     if (c.f('save') && !db.get('SELECT 1 x FROM addresses WHERE user_id = ? AND line = ? AND postcode = ?', c.user.id, v.line, v.postcode))
-      db.run('INSERT INTO addresses (user_id,name,phone,line,district,province,postcode,is_default) VALUES (?,?,?,?,?,?,?,(SELECT COUNT(*) = 0 FROM addresses WHERE user_id = ?))', c.user.id, v.name, v.phone, v.line, v.district, v.province, v.postcode, c.user.id);
+      db.run('INSERT INTO addresses (user_id,name,phone,line,district,sub,province,postcode,is_default) VALUES (?,?,?,?,?,?,?,?,(SELECT COUNT(*) = 0 FROM addresses WHERE user_id = ?))', c.user.id, v.name, v.phone, v.line, v.district, v.sub, v.province, v.postcode, c.user.id);
     c.redirect(`/order/${o.number}`);
   });
 

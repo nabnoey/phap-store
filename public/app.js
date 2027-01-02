@@ -69,8 +69,16 @@ document.addEventListener('click', async (e) => {
   } catch { location.href = a.href; }
 });
 
-// เปลี่ยนโค้ดแล้วโหลดหน้าใหม่ให้ยอดตรง ที่อยู่ที่พิมพ์ค้างไว้ในหน้าชำระเงินต้องไม่หาย
-const keepDraft = () => { const f = $('[data-checkout]'); if (f) try { sessionStorage.setItem('draft', JSON.stringify([...new FormData(f)].filter(([k]) => k !== '_csrf' && !k.startsWith('expect_')))); } catch { /* เก็บไม่ได้ก็พิมพ์ใหม่ */ } location.reload(); };
+// ออกจากหน้าสรุปคำสั่งซื้อไปเก็บโค้ด กลับมาแล้วที่อยู่ที่พิมพ์ค้างไว้ต้องไม่หาย
+const keepDraft = () => { const f = $('[data-checkout]'); if (f) try { sessionStorage.setItem('draft', JSON.stringify([...new FormData(f)].filter(([k]) => k !== '_csrf' && k !== 'items' && !k.startsWith('expect_')))); } catch { /* เก็บไม่ได้ก็พิมพ์ใหม่ */ } };
+document.addEventListener('click', (e) => { if (e.target.closest('[data-draft]')) keepDraft(); });
+// เลือกโค้ดแล้วยอดเปลี่ยนทันที หน้าต่างยังเปิดอยู่จนกว่าลูกค้าจะกดปิด
+const recount = async () => {
+  const r = await fetch(location.pathname, { headers: { 'cache-control': 'no-store' } }); if (!r.ok || r.redirected) return location.reload(); const next = new DOMParser().parseFromString(await r.text(), 'text/html');
+  $$('[data-re]').forEach((x) => { const y = $(`[data-re="${x.dataset.re}"]`, next); if (!y) return; x.innerHTML = y.innerHTML; x.className = y.className; });
+  const f = $('[data-checkout]'), g = $('[data-checkout]', next); if (f && g) { f.dataset.totals = g.dataset.totals; $$('[name^=expect_]', f).forEach((x) => { x.value = $(`[name=${x.name}]`, g).value; }); $$('.choice', f).forEach((x, n) => { const a = $('.num', x), b = $('.num', $$('.choice', g)[n]); if (a && b) a.textContent = b.textContent; }); $('[name=ship]:checked', f).dispatchEvent(new Event('change', { bubbles: true })); }
+  else { const a = $('.buybar [data-total]'), b = $('.buybar [data-total]', next); if (a && b) a.textContent = b.textContent; }
+};
 // ---- ช่องที่รับเฉพาะตัวเลข: ตัวอักษร เครื่องหมาย และค่าติดลบพิมพ์ไม่ติด วางมาก็เหลือแต่ตัวเลข ----
 document.addEventListener('beforeinput', (e) => { if (e.target.matches?.('[data-digits]') && e.data && /[^0-9]/.test(e.data) && e.inputType === 'insertText') e.preventDefault(); });
 document.addEventListener('input', (e) => { const i = e.target; if (i.matches?.('[data-digits]') && /[^0-9]/.test(i.value)) i.value = i.value.replace(/[^0-9]/g, ''); if (i.matches?.('[data-count]')) { const b = $('[data-counted]', i.form); b.textContent = i.value.length; b.parentElement.toggleAttribute('data-over', i.value.length > i.maxLength); } });
@@ -115,7 +123,7 @@ document.addEventListener('submit', async (e) => {
     try {
       const r = await send(f), out = await r.json(); if (out.login) { location.href = out.login; return; }
       if (f.matches('[data-like]')) { const b = $('button', f); b.classList.toggle('is-on', out.on); b.setAttribute('aria-pressed', String(out.on)); say(out.on ? 'เก็บไว้ในรายการที่ชอบแล้ว' : 'เอาออกจากรายการที่ชอบแล้ว'); }
-      else if (f.matches('[data-coupon]')) { if (r.ok) return keepDraft(); const p = $('[data-coupon-error]', f.closest('dialog')); p.textContent = out.error; p.hidden = false; }
+      else if (f.matches('[data-coupon]')) { const p = $('[data-coupon-error]', f.closest('dialog')); p.hidden = r.ok; if (!r.ok) { p.textContent = out.error; return; } const code = f.elements.code; if (code?.type !== 'hidden' && code) code.value = ''; await recount(); $('.sheet__x', f.closest('dialog') || $('#coupon'))?.focus({ preventScroll: true }); }
       else if (f.matches('[data-keep]') && r.ok) { f.closest('[data-codes]').outerHTML = out.html; say(out.text); }
       else if (r.ok) { f.closest('dialog')?.close(); added(out); } else say(out.error, true);
     } catch { delete f.dataset.sent; f.submit(); return; } finally { delete f.dataset.sent; }
@@ -211,9 +219,8 @@ $$('[data-gallery]').forEach((g) => {
 // หน้าหมวดทั้งหมด: เลื่อนแล้วเมนูซ้ายตามไปด้วย
 $$('[data-spy]').forEach((nav) => { const links = $$('a', nav), secs = links.map((a) => $(a.getAttribute('href'))), sync = () => { const y = innerHeight * 0.35; let i = secs.findLastIndex((s) => s.getBoundingClientRect().top < y); if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) i = secs.length - 1; links.forEach((a, n) => a.classList.toggle('is-on', n === Math.max(0, i))); }; addEventListener('scroll', sync, { passive: true }); sync(); });
 $$('[data-checkout]').forEach((f) => {
-  const t = JSON.parse(f.dataset.totals);
-  f.addEventListener('change', (e) => { if (e.target.name === 'ship') { $('[data-ship]').textContent = t[e.target.value][0]; $$('[data-total]').forEach((b) => { b.textContent = t[e.target.value][1]; }); } });
-  $('[data-saved]', f)?.addEventListener('change', (e) => { const v = JSON.parse(e.target.value); ['name', 'phone', 'line', 'district', 'province', 'postcode'].forEach((k, i) => { f.elements[k].value = v[i]; }); });
+  f.addEventListener('change', (e) => { if (e.target.name === 'ship') { const t = JSON.parse(f.dataset.totals); $('[data-ship]').textContent = t[e.target.value][0]; $$('[data-total]').forEach((b) => { b.textContent = t[e.target.value][1]; }); } });
+  $('[data-saved]', f)?.addEventListener('change', (e) => { const v = JSON.parse(e.target.value); ['name', 'phone', 'line'].forEach((k, i) => { f.elements[k].value = v[i]; }); const p = { district: v[3], province: v[4], postcode: v[5], sub: v[6] }, box = $('[data-places]', f); if (box.setPlace) box.setPlace(p); else Object.entries(p).forEach(([k, x]) => { f.elements[k].value = x; }); });
   try { for (const [k, v] of JSON.parse(sessionStorage.getItem('draft')) || []) { const el = f.elements[k]; if (!el) continue; if (el.type === 'checkbox') el.checked = true; else el.value = v; } if (sessionStorage.getItem('draft')) { sessionStorage.removeItem('draft'); $('[name=ship]:checked', f).dispatchEvent(new Event('change', { bubbles: true })); } } catch { /* ไม่มีที่พิมพ์ค้างไว้ */ }
 });
 // แท็บที่เลือกอยู่ต้องมองเห็น แม้แถวจะเลื่อนได้
@@ -250,3 +257,8 @@ $$('[data-slides]').forEach((box) => {
   new IntersectionObserver(([x]) => { away = !x.isIntersecting; }, { threshold: 0.4 }).observe(box);
   addEventListener('resize', () => track.scrollTo({ left: at * track.clientWidth, behavior: 'instant' })); wait();
 });
+
+// ---- ที่อยู่: เลือกจังหวัด อำเภอ ตำบล แล้วเติมรหัสไปรษณีย์ให้ ----
+if ($('[data-places]')) import('/assets/places.js').then((m) => $$('[data-places]').forEach((x) => m.default(x)));
+// กดสั่งซื้อทั้งที่ยังไม่ครบ: บอกเป็นประโยคเดียวด้านบน แล้วพาไปช่องแรกที่ขาด
+$$('[data-checkout]').forEach((f) => { const note = $('[data-need]'); let told = 0; f.addEventListener('invalid', (e) => { e.preventDefault(); e.target.setAttribute('aria-invalid', 'true'); if (told) return; told = 1; setTimeout(() => { told = 0; const bad = $$(':invalid', f).filter((x) => x.matches('input, select')), place = bad.some((x) => ['phone', 'line', 'province', 'district', 'sub', 'postcode'].includes(x.name)); note.textContent = place ? note.dataset.need : 'ยังกรอกข้อมูลไม่ครบ ดูช่องที่เน้นไว้'; note.hidden = false; note.scrollIntoView({ block: 'center' }); bad[0]?.focus({ preventScroll: true }); }); }, true); f.addEventListener('input', (e) => { if (e.target.validity?.valid) e.target.removeAttribute('aria-invalid'); }); });

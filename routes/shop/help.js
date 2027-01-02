@@ -1,9 +1,12 @@
 // ช่วยเหลือ: การส่ง การจ่าย และการคืน ตัวเลขทุกตัวมาจากตั้งค่าร้าน
 import { html, baht, num } from '../../lib/html.js';
+import { districtsOf } from '../../lib/places.js';
 import { CLOSE_DAYS, shipping, openMethods } from '../../lib/store.js';
 import { from } from '../../views/layout.js';
 
 export default function (r, db) {
+  // อำเภอ ตำบล และรหัสไปรษณีย์ของจังหวัดที่เลือก ใช้กับช่องที่อยู่
+  r.get('/places', (c) => { const ds = districtsOf(c.query.get('p') || ''); c.res.setHeader('cache-control', 'public, max-age=86400'); c.send(ds.length ? 200 : 404, JSON.stringify(ds), 'application/json; charset=utf-8'); });
   r.get('/help', (c) => {
     const s = c.cfg;
     c.render({ title: 'ช่วยเหลือ' }, html`<div class="container page help">${from(c, '/')}<h1 class="page-head">ช่วยเหลือ</h1>
